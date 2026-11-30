@@ -718,10 +718,13 @@ The `base-domain` parameters lead to URLs in the following schema:
 
 ## Version info
 
-`gop --version` prints the git tags, the abbreviated commit hash and the build timestamp, followed by the license.
+`gop --version` prints the Git tags (if present), the abbreviated commit hash and the build timestamp, followed by
+copyright and license information.
 
-The values are determined by the `git-commit-id-maven-plugin` while building the artifact or Docker image and are
-written into `version-name.txt` (template: `versionName` in `pom.xml`).
+The `git-commit-id-maven-plugin` provides the Git tags and the abbreviated commit hash during the Maven build.
+Maven provides the build timestamp (`maven.build.timestamp`), while `pom.xml` defines the copyright and license information.
+Maven resource filtering resolves the `versionName` property from `pom.xml` in `src/main/version/version-name.txt`
+and packages the generated resource with the application.
 New commits therefore don't change an already built image: it keeps reporting the commit it was built from.
 
 ## Generate schema.json

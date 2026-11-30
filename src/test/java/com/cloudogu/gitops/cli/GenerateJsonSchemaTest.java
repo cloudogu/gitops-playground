@@ -15,6 +15,13 @@ class GenerateJsonSchemaTest {
 	}
 
 	@Test
+	void documentsVersionOptionUsingCliDescription() {
+		assertThat(GenerateJsonSchema.generateDocs())
+			.contains("| `-v`, `--version` | `application.versionInfoRequested` | Boolean | `false` | "
+				+ "Display version, build, and license information |");
+	}
+
+	@Test
 	void documentsFieldsOfListEntries() {
 		String documentation = GenerateJsonSchema.generateDocs();
 

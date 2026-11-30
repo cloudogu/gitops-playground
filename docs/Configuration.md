@@ -166,13 +166,13 @@ The configured GitLab credentials are currently used both for GOP API provisioni
 
 | CLI | Config key | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `--config-file` | `application.configFiles` | List&lt;String&gt; | `[]` | - |
-| `--config-map` | `application.configMaps` | List&lt;String&gt; | `[]` | - |
-| `-d`, `--debug` | `application.debug` | Boolean | `false` | - |
-| `-x`, `--trace` | `application.trace` | Boolean | `false` | - |
-| `--output-config-file` | `application.outputConfigFile` | Boolean | `false` | - |
-| `-v`, `--version` | `application.versionInfoRequested` | Boolean | `false` | - |
-| `-h`, `--help` | `application.usageHelpRequested` | Boolean | `false` | - |
+| `--config-file` | `application.configFiles` | List&lt;String&gt; | `[]` | Config file for the application |
+| `--config-map` | `application.configMaps` | List&lt;String&gt; | `[]` | Kubernetes configuration map. Should contain a key `config.yaml`. |
+| `-d`, `--debug` | `application.debug` | Boolean | `false` | Debug output |
+| `-x`, `--trace` | `application.trace` | Boolean | `false` | Debug + Show each command executed (set -x) |
+| `--output-config-file` | `application.outputConfigFile` | Boolean | `false` | Output current config as config file as much as possible |
+| `-v`, `--version` | `application.versionInfoRequested` | Boolean | `false` | Display version, build, and license information |
+| `-h`, `--help` | `application.usageHelpRequested` | Boolean | `false` | Display this help message |
 | `--insecure` | `application.insecure` | Boolean | `false` | Sets insecure-mode in cURL which skips cert validation |
 | `--openshift` | `application.openshift` | Boolean | `false` | When set, openshift specific resources and configurations are applied |
 | `--username` | `application.username` | String | `admin` | Set initial admin username |
