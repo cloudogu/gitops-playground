@@ -180,11 +180,9 @@ public class GenerateJsonSchema {
 		r.put("key", key);
 		r.put("type", typeName(field));
 		r.put("default", formatDefault(safeGet(field, instance)));
-		r.put(
-			"desc", WHITESPACE_AROUND_NEWLINE.matcher(jsonDesc != null ? jsonDesc.value() : "-")
-											 .replaceAll(" ")
-											 .trim()
-		);
+		String description = jsonDesc != null ? jsonDesc.value() : String.join(" ", cliOpt.description());
+		String normalizedDescription = WHITESPACE_AROUND_NEWLINE.matcher(description).replaceAll(" ").trim();
+		r.put("desc", normalizedDescription.isEmpty() ? "-" : normalizedDescription);
 		rows.add(r);
 
 		// List entries are documented separately because the list itself is empty in the default config.

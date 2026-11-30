@@ -585,7 +585,7 @@ public class Config {
 		@Option(names = {"--output-config-file"}, description = OUTPUT_CONFIG_FILE_DESCRIPTION, help = true)
 		private Boolean outputConfigFile = false;
 
-		@Option(names = {"-v", "--version"}, help = true, description = "Display version and license info")
+		@Option(names = {"-v", "--version"}, help = true, description = "Display version, build, and license information")
 		private Boolean versionInfoRequested = false;
 
 		@Option(names = {"-h", "--help"}, usageHelp = true, description = "Display this help message")
