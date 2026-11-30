@@ -1312,7 +1312,7 @@ class K8sClientTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"widgets..example.com", "-widgets.example.com", "widgets-.example.com", "widgets.exa_mple.com"})
-	void createMissingCrdsAndWaitRejectsInvalidDnsNames(String name) throws IOException {
+	void rejectsCrdNamesWithInvalidDnsSyntax(String name) throws IOException {
 		Path yamlFile = Files.writeString(
 			tempDir.resolve("invalid-crd.yaml"),
 			crdManifest(WIDGET_CRD).replace("name: " + WIDGET_CRD, "name: " + name)
