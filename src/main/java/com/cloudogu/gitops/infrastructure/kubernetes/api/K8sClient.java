@@ -633,6 +633,9 @@ public class K8sClient {
 
 	/**
 	 * Lists CRDs in the requested API group after verifying that the entire cluster-wide response is complete.
+	 *
+	 * @param group API group to match against each CRD's {@code spec.group}
+	 * @return all matching CRDs, or an empty list if the complete response contains no matches
 	 */
 	public List<CustomResourceDefinition> listCrdsByGroup(String group) {
 		StrictCustomResourceDefinitionList definitions;
@@ -673,7 +676,12 @@ public class K8sClient {
 	}
 
 	/**
-	 * Checks for a named cluster-scoped resource. Only an HTTP 404 indicates absence.
+	 * Checks for a named cluster-scoped resource.
+	 *
+	 * @param <T> Fabric8 model type of the cluster-scoped resource
+	 * @param type model class identifying the Kubernetes resource endpoint to query
+	 * @param name value of {@code metadata.name} to look up
+	 * @return true if the named resource exists, or false if Kubernetes responds with HTTP 404
 	 */
 	public <T extends HasMetadata> boolean clusterResourceExists(Class<T> type, String name) {
 		try {
@@ -702,7 +710,10 @@ public class K8sClient {
 	}
 
 	/**
-	 * Creates a cluster-scoped resource. Returns false if Kubernetes reports that it already exists.
+	 * Creates a cluster-scoped resource.
+	 *
+	 * @param resource named resource definition to submit to Kubernetes
+	 * @return true if creation succeeds, or false if Kubernetes reports {@code AlreadyExists}
 	 */
 	public boolean createClusterResource(HasMetadata resource) {
 		String name = resource.getMetadata().getName();
@@ -732,7 +743,10 @@ public class K8sClient {
 
 	/**
 	 * Creates missing CRDs from a parsed bundle and waits for every CRD to become established.
-	 * Returns true if this call created every CRD.
+	 *
+	 * @param bundle parsed Kubernetes resources containing the CRDs to bootstrap
+	 * @param source bundle location used in validation errors
+	 * @return true if this call created every CRD, or false if it reused any existing CRD
 	 */
 	public boolean createMissingCrdsAndWait(List<HasMetadata> bundle, String source) {
 		return bootstrapDefinitions(crdDefinitions(bundle, source), source);
@@ -781,7 +795,11 @@ public class K8sClient {
 	}
 
 	/**
-	 * Reads Kubernetes resources from a YAML stream, closes it and reports parsing errors with their source.
+	 * Reads Kubernetes resources from a YAML stream and closes the stream.
+	 *
+	 * @param stream YAML input containing the Kubernetes manifests
+	 * @param source location identifying the input in error messages
+	 * @return the Kubernetes resources parsed from the stream
 	 */
 	public List<HasMetadata> readYamlResources(InputStream stream, String source) {
 		return executeWithErrorHandling("load YAML from " + source, () -> loadYamlItems(stream, source));
