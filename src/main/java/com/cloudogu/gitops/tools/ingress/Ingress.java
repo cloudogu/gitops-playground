@@ -14,10 +14,9 @@ import com.cloudogu.gitops.utils.ClusterResourcesCopyFilter;
 import com.cloudogu.gitops.utils.FileSystemUtils;
 import com.cloudogu.gitops.utils.MapUtils;
 import com.cloudogu.gitops.utils.TemplatingEngine;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.MappingIterator;
-import tools.jackson.dataformat.yaml.YAMLMapper;
+import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmissionPolicy;
+import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmissionPolicyBinding;
 import freemarker.template.Configuration;
 import freemarker.template.DefaultObjectWrapperBuilder;
 import io.micronaut.core.annotation.Order;
@@ -36,7 +35,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -59,13 +60,10 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 	// Gateway API CRDs are no longer shipped with chart!
 	private static final String GATEWAY_API_CRD_VERSION = "v1.6.1";
 	private static final String GATEWAY_API_CRD = "https://github.com/kubernetes-sigs/gateway-api/releases/download/" + GATEWAY_API_CRD_VERSION + "/standard-install.yaml";
-	private static final String GATEWAY_ADMISSION_API_VERSION = "admissionregistration.k8s.io/v1";
+	private static final String GATEWAY_GROUP = "gateway.networking.k8s.io";
 	private static final String GATEWAY_ADMISSION_NAME = "safe-upgrades.gateway.networking.k8s.io";
-	private static final String POLICY_KIND = "ValidatingAdmissionPolicy";
-	private static final String BINDING_KIND = "ValidatingAdmissionPolicyBinding";
 
 	private static final Pattern CLUSTER_RBAC_KIND = Pattern.compile("(?m)^kind: (ClusterRole|ClusterRoleBinding)\\s*$");
-	private static final YAMLMapper YAML_MAPPER = YAMLMapper.builder().build();
 
 	private final ImagePullSecretCreator imagePullSecretCreator;
 	private final K8sClient k8sClient;
@@ -104,7 +102,6 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 		this.namespace = activeNamespace(toolConfig());
 
 		createImagePullSecret();
-		applyGatewayApiAdmissionPolicies();
 		applyClusterRbac();
 		prepareIngressApp(repositoryWorkspace.getClusterResourcesRepository());
 		prepareIngressNetworkPolicy(repositoryWorkspace.getClusterResourcesRepository());
@@ -128,52 +125,6 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 
 	private void createImagePullSecret() {
 		imagePullSecretCreator.createIfRequired(toolConfig().imagePullSecret(), namespace);
-	}
-
-	private void applyGatewayApiAdmissionPolicies() {
-		IngressToolConfig config = toolConfig();
-		if (!isEnabled(config) || config.skipCrds()) {
-			return;
-		}
-
-		String source = gatewayApiBundleLocation(config);
-		Map<String, JsonNode> admissionResources = new HashMap<>();
-		Path manifest;
-		try (InputStream stream = openGatewayApiBundle(source, config.airgapped());
-			 MappingIterator<JsonNode> documents = YAML_MAPPER.readerFor(JsonNode.class).readValues(stream)) {
-			while (documents.hasNextValue()) {
-				JsonNode document = documents.nextValue();
-				String kind = document.path("kind").asText();
-				if ((POLICY_KIND.equals(kind) || BINDING_KIND.equals(kind))
-					&& GATEWAY_ADMISSION_API_VERSION.equals(document.path("apiVersion").asText())
-					&& GATEWAY_ADMISSION_NAME.equals(document.path("metadata").path("name").asText())) {
-					admissionResources.put(kind, document);
-				}
-			}
-
-			for (String kind : new String[]{POLICY_KIND, BINDING_KIND}) {
-				if (!admissionResources.containsKey(kind)) {
-					throw new IllegalStateException(
-						"Gateway API bundle %s is missing %s %s named %s"
-							.formatted(source, GATEWAY_ADMISSION_API_VERSION, kind, GATEWAY_ADMISSION_NAME)
-					);
-				}
-			}
-
-			manifest = fileSystemUtils.createTempFile();
-			Files.writeString(
-				manifest,
-				YAML_MAPPER.writeValueAsString(admissionResources.get(POLICY_KIND))
-					+ YAML_MAPPER.writeValueAsString(admissionResources.get(BINDING_KIND))
-			);
-		} catch (JacksonException exception) {
-			throw new IllegalStateException("Failed to parse Gateway API admission policies from " + source, exception);
-		} catch (IOException exception) {
-			throw new UncheckedIOException("Failed to prepare Gateway API admission policies from " + source, exception);
-		}
-
-		log.debug("Applying Gateway API admission policy and binding from path {}", manifest);
-		k8sClient.applyYaml(manifest.toString());
 	}
 
 	private static InputStream openGatewayApiBundle(String source, boolean airgapped) throws IOException {
@@ -275,7 +226,44 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 
 		String source = gatewayApiBundleLocation(config);
 		log.debug("Bootstrapping Gateway API CRDs before tool deployment from {}", source);
-		k8sClient.createMissingCrdsAndWait(source);
+		List<HasMetadata> bundle;
+		try (InputStream stream = openGatewayApiBundle(source, config.airgapped())) {
+			bundle = k8sClient.readYamlResources(stream, source);
+		} catch (IOException exception) {
+			throw new UncheckedIOException("Failed to load Gateway API bundle from " + source, exception);
+		}
+
+		Optional<GatewayApiAdmissionResources> admission = admissionResourcesForFirstInstall(bundle, source);
+		boolean allCreated = k8sClient.createMissingCrdsAndWait(bundle, source);
+		if (admission.isEmpty()) {
+			return;
+		}
+		if (!allCreated) {
+			log.info("A Gateway API CRD was created concurrently. Skipping admission protection and continuing deployment.");
+			return;
+		}
+		GatewayApiAdmissionResources resources = admission.orElseThrow();
+		if (!k8sClient.createClusterResource(resources.policy())) {
+			log.info("Gateway API admission policy already exists. Skipping the binding and continuing deployment.");
+			return;
+		}
+		if (!k8sClient.createClusterResource(resources.binding())) {
+			log.info("Gateway API admission binding already exists. Leaving it unchanged and continuing deployment.");
+		}
+	}
+
+	private Optional<GatewayApiAdmissionResources> admissionResourcesForFirstInstall(List<HasMetadata> bundle, String source) {
+		if (!k8sClient.listCrdsByGroup(GATEWAY_GROUP).isEmpty()) {
+			log.info("Existing Gateway API CRDs found. Leaving admission resources unchanged and continuing deployment.");
+			return Optional.empty();
+		}
+		boolean policyExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicy.class, GATEWAY_ADMISSION_NAME);
+		boolean bindingExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicyBinding.class, GATEWAY_ADMISSION_NAME);
+		if (policyExists || bindingExists) {
+			log.info("Existing Gateway API admission resources found. Leaving the pair unchanged and continuing deployment.");
+			return Optional.empty();
+		}
+		return Optional.of(GatewayApiAdmissionResources.from(bundle, GATEWAY_ADMISSION_NAME, source));
 	}
 
 	String gatewayApiBundleLocation(IngressToolConfig config) {

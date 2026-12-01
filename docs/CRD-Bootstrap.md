@@ -11,9 +11,21 @@ GOP skips the bootstrap for disabled tools. Subsequent runs use the same cluster
 
 ## Gateway API admission policies
 
-When Ingress is enabled and `application.skipCrds: false`, GOP first creates any missing Gateway API CRDs and waits for them to become established. Before deploying Traefik, GOP installs or updates the `ValidatingAdmissionPolicy` and then the `ValidatingAdmissionPolicyBinding`, both named `safe-upgrades.gateway.networking.k8s.io`. These resources enforce the Gateway API CRD upgrade rules. GOP reads both phases from the same pinned bundle, using the local copy in air-gapped installations. If either admission resource is missing, GOP stops before applying the pair or deploying Traefik.
+With Ingress enabled and `application.skipCrds: false`, GOP loads the pinned Gateway API standard bundle once during bootstrap. Air-gapped installations use the copy in the local chart. Before creating any CRD, GOP lists all cluster CRDs and checks for the group `gateway.networking.k8s.io`.
 
-This step runs independently of Argo CD operator mode. With `application.skipCrds: true` or Ingress disabled, GOP skips both the Gateway API CRD bootstrap and the admission policy installation. The GOP identity needs cluster-wide `create`, `get`, and `update` permissions for the admission policy and binding in the `admissionregistration.k8s.io` API group.
+| Initial state | Bootstrap behavior |
+| --- | --- |
+| Any Gateway API CRD exists | GOP preserves existing CRDs, creates missing bundle CRDs and continues deployment. It skips both admission resources, including on repeat runs and when only an experimental CRD outside the bundle exists. |
+| The group is empty but the policy or binding exists | GOP bootstraps the CRDs and leaves both admission resources alone, including a missing partner. |
+| The group is empty and both admission resources are absent | GOP validates the pair from the bundle. If this run creates every bundle CRD and all are established, it creates the `ValidatingAdmissionPolicy` followed by the `ValidatingAdmissionPolicyBinding`, both named `safe-upgrades.gateway.networking.k8s.io`. |
+
+If another client creates a bundle CRD during bootstrap, GOP adopts it and skips both admission resources. If another client wins the policy CREATE, GOP skips the binding. A concurrent binding is preserved. These skips allow Traefik deployment to continue in both Argo CD operating modes. With Ingress disabled or CRDs skipped, GOP skips the entire Gateway bootstrap.
+
+The GOP identity needs cluster-wide `list` on `customresourcedefinitions.apiextensions.k8s.io` in addition to the CRD permissions above. Check with `oc auth can-i list customresourcedefinitions.apiextensions.k8s.io`. On an empty Gateway API group it also needs `get` on both admission resources and `create` for their initial installation. The bootstrap uses no update, patch or delete permissions on these resources.
+
+An unreadable or incomplete LIST, a required API operation that fails, or an invalid admission pair on the installation path stops the rollout. Successful creates persist. Later runs do not repair partial installations. Existing admission rules can still block CRD creation or updates. Existing installations without the upgrade guard can remain unprotected, and GOP does not upgrade an older guard.
+
+Coordinate cluster-wide installations and upgrades with the platform administrators. The LIST and subsequent creates are separate operations. Another client can add a CRD outside the bundle or change admission configuration between them. CRD and policy updates, compatibility assessment and repair belong to the separate update process.
 
 ## Upgrades and compatibility
 

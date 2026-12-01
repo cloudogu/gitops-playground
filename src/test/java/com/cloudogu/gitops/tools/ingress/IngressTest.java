@@ -17,22 +17,21 @@ import com.cloudogu.gitops.tools.common.HelmChartConfig;
 import com.cloudogu.gitops.tools.common.ImagePullSecretCreator;
 import com.cloudogu.gitops.utils.AirGappedUtils;
 import com.cloudogu.gitops.utils.FileSystemUtils;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.MappingIterator;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import io.fabric8.mockwebserver.DefaultMockServer;
+import io.fabric8.mockwebserver.http.RecordedRequest;
+import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -42,6 +41,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,26 +54,52 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-@EnableKubernetesMockClient(crud = true)
+@EnableKubernetesMockClient
 class IngressTest {
 
 	private static final TypeReference<Map<String, Object>> YAML_MAP_TYPE = new TypeReference<>() {
 	};
 	private static final YAMLMapper YAML_MAPPER = YAMLMapper.builder().build();
 	private static final String POLICY_NAME = "safe-upgrades.gateway.networking.k8s.io";
-	private static final String POLICY_KIND = "ValidatingAdmissionPolicy";
-	private static final String BINDING_KIND = "ValidatingAdmissionPolicyBinding";
-	private static final String ADMISSION_VERSION = "admissionregistration.k8s.io/v1";
+	private static final String GROUP = "gateway.networking.k8s.io";
+	private static final String CRDS = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions";
+	private static final String GATEWAYS = CRDS + "/gateways." + GROUP;
+	private static final String POLICIES = "/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicies";
+	private static final String BINDINGS = "/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicybindings";
+	private static final String POLICY_PATH = POLICIES + "/" + POLICY_NAME;
+	private static final String BINDING_PATH = BINDINGS + "/" + POLICY_NAME;
+	private static final String POLICY = """
+		apiVersion: admissionregistration.k8s.io/v1
+		kind: ValidatingAdmissionPolicy
+		metadata:
+		  name: safe-upgrades.gateway.networking.k8s.io
+		spec:
+		  matchConstraints:
+		    resourceRules:
+		    - apiGroups: [apiextensions.k8s.io]
+		      apiVersions: [v1]
+		      operations: [UPDATE]
+		      resources: [customresourcedefinitions]
+		  validations:
+		  - expression: 'true'
+		""";
+	private static final String BINDING = """
+		apiVersion: admissionregistration.k8s.io/v1
+		kind: ValidatingAdmissionPolicyBinding
+		metadata:
+		  name: safe-upgrades.gateway.networking.k8s.io
+		spec:
+		  policyName: safe-upgrades.gateway.networking.k8s.io
+		  validationActions: [Deny]
+		""";
 
 	// setting default config values with ingress active
 	private final Config config = new Config();
@@ -105,6 +131,7 @@ class IngressTest {
 	private HelmClient helmClient;
 
 	KubernetesClient client;
+	KubernetesMockServer server;
 
 	IngressTest() {
 		config.getApplication().setNamePrefix("foo-");
@@ -304,163 +331,294 @@ class IngressTest {
 		assertThat(image.get("digest")).isNull();
 	}
 
-	@Test
-	void bootstrapsGatewayApiCrdsBeforeToolDeployment() throws GitAPIException {
-		config.getApplication().setSkipCrds(false);
-		Ingress ingress = createIngress();
-		DeploymentContext context = new ContextBuilder(config).build();
-
-		ingress.bootstrapCrds(context);
-
-		verify(k8sClient).createMissingCrdsAndWait(
-			"https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml"
-		);
-		verify(k8sClient, never()).applyYaml(anyString());
-	}
-
-	@Test
-	void bootstrapsGatewayApiCrdsFromLocalChartInAirGappedMode() throws GitAPIException, IOException {
-		config.getApplication().setSkipCrds(false);
-		config.getApplication().setMirrorRepos(true);
-		Path localHelmCharts = Files.createTempDirectory(getClass().getSimpleName());
-		config.getApplication().setLocalHelmChartFolder(localHelmCharts.toString());
-		Ingress ingress = createIngress();
-		DeploymentContext context = new ContextBuilder(config).build();
-
-		ingress.bootstrapCrds(context);
-
-		verify(k8sClient).createMissingCrdsAndWait(
-			localHelmCharts.resolve("traefik/charts/traefik/crds/gateway-api-standard-install.yaml").toString()
-		);
-	}
-
-	@Test
-	void doesNotBootstrapGatewayApiCrdsWhenCrdsAreSkipped() throws GitAPIException {
-		config.getApplication().setSkipCrds(true);
-		Ingress ingress = createIngress();
-		DeploymentContext context = new ContextBuilder(config).build();
-
-		ingress.bootstrapCrds(context);
-
-		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
-	}
-
-	@Test
-	void doesNotBootstrapGatewayApiCrdsWhenIngressIsDisabled() throws GitAPIException {
-		config.getApplication().setSkipCrds(false);
-		config.getFeatures().getIngress().setActive(false);
-		Ingress ingress = createIngress();
-		DeploymentContext context = new ContextBuilder(config).build();
-
-		ingress.bootstrapCrds(context);
-
-		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
-	}
-
-	@Test
-	void reportsMalformedGatewayAdmissionManifestWithSource() throws Exception {
-		config.getApplication().setSkipCrds(false);
-		Path source = writeAirgapBundle("""
-			apiVersion: admissionregistration.k8s.io/v1
-			kind: ValidatingAdmissionPolicy
-			metadata:
-			  name: [unclosed
-			""");
-		Ingress ingress = createIngress();
-
-		assertThatThrownBy(() -> install(ingress))
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining("Failed to parse Gateway API admission policies from " + source)
-			.hasCauseInstanceOf(JacksonException.class);
-		verifyNoInteractions(k8sClient, deployer);
-	}
-
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	void appliesOnlyGatewayAdmissionResourcesBeforeDeploy(boolean airgapped) throws Exception {
+	void createsTheAdmissionPairAfterAllCrdsAreEstablishedFromOneBundle(boolean airgapped) throws Exception {
 		// Given
 		config.getApplication().setSkipCrds(false);
-		config.getFeatures().getArgocd().setActive(airgapped);
-		config.getFeatures().getArgocd().setOperator(airgapped);
-		String policy = admissionResource(POLICY_KIND);
-		String binding = admissionResource(BINDING_KIND);
-		String bundle = String.join(
-			"---\n",
-			binding,
-			policy,
-			admissionResource("ConfigMap"),
-			policy.replace(POLICY_NAME, "another-policy"),
-			policy.replace(ADMISSION_VERSION, "admissionregistration.k8s.io/v1beta1"),
-			"""
-				apiVersion: apiextensions.k8s.io/v1
-				kind: CustomResourceDefinition
-				metadata:
-				  name: gateways.gateway.networking.k8s.io
-				"""
-		);
+		String bundle = String.join("---\n", BINDING, crdManifest("gateways"), POLICY);
+		DefaultMockServer downloads = new DefaultMockServer(false);
+		Ingress ingress = bootstrapIngress();
 		if (airgapped) {
 			writeAirgapBundle(bundle);
-			when(airGappedUtils.mirrorHelmRepoToGit(any(HelmChartConfig.class))).thenReturn("traefik");
-			when(gitHandler.getResourcesScm()).thenReturn(gitProvider);
-			when(gitProvider.repoUrl("traefik")).thenReturn("https://example.test/traefik");
-			when(helmClient.template(eq("traefik"), anyString(), any())).thenReturn("""
-				kind: ClusterRole
-				metadata:
-				  name: traefik-ingress
-				""");
+		} else {
+			IngressToolConfig settings = new IngressToolConfigMapper(config).map(new ContextBuilder(config).build());
+			assertThat(ingress.gatewayApiBundleLocation(settings)).isEqualTo(
+				"https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml");
+			downloads.expect().get().withPath("/gateway.yaml").andReturn(200, bundle).once();
+			downloads.start();
+			doReturn(downloads.url("/gateway.yaml")).when(ingress).gatewayApiBundleLocation(any());
 		}
-		Ingress ingress = spy(createIngress());
-		DefaultMockServer manifestServer = new DefaultMockServer(false);
+		expectList(List.of(crd("widgets", "example.com", "v1")));
+		expectAdmissionState(false, false);
+		expectNewCrd("gateways");
+		expectAdmissionCreate(POLICIES, POLICY, 201);
+		expectAdmissionCreate(BINDINGS, BINDING, 201);
 
 		// When
-		if (airgapped) {
-			install(ingress);
-		} else {
-			String bundlePath = "/standard-install.yaml";
-			manifestServer.expect().get().withPath(bundlePath).andReturn(200, bundle).once();
-			manifestServer.start();
-			try {
-				doReturn(manifestServer.url(bundlePath)).when(ingress).gatewayApiBundleLocation(any());
-				install(ingress);
-				assertThat(manifestServer.getRequestCount()).isEqualTo(1);
-			} finally {
-				manifestServer.shutdown();
+		try {
+			ingress.bootstrapCrds(new ContextBuilder(config).build());
+		} finally {
+			if (!airgapped) {
+				downloads.shutdown();
 			}
 		}
 
 		// Then
-		ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
-		int expectedApplies = airgapped ? 2 : 1;
-		InOrder order = inOrder(k8sClient, deployer);
-		order.verify(k8sClient, times(expectedApplies)).applyYaml(path.capture());
-		try (MappingIterator<JsonNode> documents = YAML_MAPPER.readerFor(JsonNode.class)
-			.readValues(Path.of(path.getAllValues().getFirst()).toFile())) {
-			assertThat(documents.readAll()).containsExactly(YAML_MAPPER.readTree(policy), YAML_MAPPER.readTree(binding));
+		if (!airgapped) {
+			assertThat(downloads.getRequestCount()).isOne();
 		}
-		if (airgapped) {
-			assertThat(Files.readString(Path.of(path.getValue()))).contains("kind: ClusterRole");
-		}
-		order.verify(deployer).deployFeature(any(), any(), any(), any(), any(), any(), any(), any(), eq(false),
-			any(), any());
-		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
-		verify(k8sClient, times(expectedApplies)).applyYaml(anyString());
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH, "GET " + GATEWAYS,
+			"POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES, "POST " + BINDINGS);
+	}
+
+	@Test
+	void repeatedBootstrapReadsEstablishedCrdsAndLeavesAdmissionResourcesAlone() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		DeploymentContext context = new ContextBuilder(config).build();
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		expectNewCrd("gateways");
+		expectAdmissionCreate(POLICIES, POLICY, 201);
+		expectAdmissionCreate(BINDINGS, BINDING, 201);
+		ingress.bootstrapCrds(context);
+		Map<String, Object> existing = crd("gateways", GROUP, "v1.6.1");
+		expectList(List.of(existing));
+		server.expect().get().withPath(GATEWAYS).andReturn(200, existing).times(2);
+
+		// When
+		ingress.bootstrapCrds(context);
+
+		// Then
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH, "GET " + GATEWAYS,
+			"POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES, "POST " + BINDINGS,
+			"GET " + CRDS, "GET " + GATEWAYS, "GET " + GATEWAYS);
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {POLICY_KIND, BINDING_KIND})
-	void stopsBeforeApplyOrDeploymentWhenAnAdmissionResourceIsMissing(String missingKind) throws Exception {
+	@CsvSource({"gateways,v1.4.0", "gateways,v1.6.1", "tcproutes,v1.6.1"})
+	void completesAnExistingInstallationWithoutTouchingAdmissionAndDeploysTraefik(String plural, String version)
+		throws Exception {
 		// Given
 		config.getApplication().setSkipCrds(false);
-		String remainingKind = POLICY_KIND.equals(missingKind) ? BINDING_KIND : POLICY_KIND;
-		Path source = writeAirgapBundle(admissionResource(remainingKind));
-		Ingress ingress = createIngress();
+		config.getFeatures().getArgocd().setActive(true);
+		config.getFeatures().getArgocd().setOperator(true);
+		Path bundle = Files.writeString(tempDir.resolve("gateway.yaml"), crdManifest("gateways") + "---\n" + crdManifest("httproutes"));
+		Ingress ingress = bootstrapIngress();
+		doReturn(bundle.toUri().toString()).when(ingress).gatewayApiBundleLocation(any());
+		expectList(List.of(crd(plural, GROUP, version)));
+		boolean existingGateway = plural.equals("gateways");
+		if (existingGateway) {
+			server.expect().get().withPath(GATEWAYS).andReturn(200, crd(plural, GROUP, version)).times(2);
+		} else {
+			expectNewCrd("gateways");
+		}
+		expectNewCrd("httproutes");
+		when(helmClient.template(eq("traefik"), anyString(), any())).thenReturn("kind: ClusterRole\n");
+		doReturn("applied").when(k8sClient).applyYaml(anyString());
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+		install(ingress);
+
+		// Then
+		List<String> expected = new ArrayList<>(List.of("GET " + CRDS, "GET " + GATEWAYS));
+		if (!existingGateway) {
+			expected.add("POST " + CRDS);
+		}
+		String routes = CRDS + "/httproutes." + GROUP;
+		expected.addAll(List.of("GET " + GATEWAYS, "GET " + routes, "POST " + CRDS, "GET " + routes));
+		assertRequests(expected.toArray(String[]::new));
+		ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+		verify(k8sClient).applyYaml(path.capture());
+		assertThat(Files.readString(Path.of(path.getValue())).trim()).isEqualTo("kind: ClusterRole");
+		verify(deployer).deployFeature(any(), any(), any(), any(), any(), any(), any(), any(), eq(false), any(), any());
+	}
+
+	@ParameterizedTest
+	@CsvSource({"true,false", "false,true", "true,true"})
+	void leavesExistingAdmissionResourcesAndAnyMissingPartnerAlone(boolean policyExists, boolean bindingExists)
+		throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(crdManifest("gateways"));
+		expectList(List.of());
+		expectAdmissionState(policyExists, bindingExists);
+		expectNewCrd("gateways");
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+
+		// Then
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH,
+			"GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void skipsAdmissionWhenAnotherClientCreatesABundleCrd(boolean createConflict) throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		if (createConflict) {
+			expectMissing(GATEWAYS);
+			server.expect().post().withPath(CRDS).andReturn(409, status(409, "AlreadyExists")).once();
+		}
+		server.expect().get().withPath(GATEWAYS).andReturn(200, crd("gateways", GROUP, "v1.6.1")).times(2);
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+
+		// Then
+		List<String> expected = new ArrayList<>(List.of("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH));
+		if (createConflict) {
+			expected.addAll(List.of("GET " + GATEWAYS, "POST " + CRDS));
+		}
+		expected.addAll(List.of("GET " + GATEWAYS, "GET " + GATEWAYS));
+		assertRequests(expected.toArray(String[]::new));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void preservesConcurrentlyCreatedAdmissionResources(boolean policyConflict) throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		expectNewCrd("gateways");
+		expectAdmissionCreate(POLICIES, POLICY, policyConflict ? 409 : 201);
+		if (!policyConflict) {
+			expectAdmissionCreate(BINDINGS, BINDING, 409);
+		}
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+
+		// Then
+		List<String> expected = new ArrayList<>(List.of("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH,
+			"GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES));
+		if (!policyConflict) {
+			expected.add("POST " + BINDINGS);
+		}
+		assertRequests(expected.toArray(String[]::new));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"missing policy", "missing binding", "duplicate policy", "wrong policy reference", "missing spec"})
+	void rejectsAnInvalidAdmissionPairBeforeCreatingAnything(String defect) throws Exception {
+		// Given
+		String resources = switch (defect) {
+			case "missing policy" -> BINDING;
+			case "missing binding" -> POLICY;
+			case "duplicate policy" -> String.join("---\n", POLICY, BINDING, POLICY);
+			case "wrong policy reference" -> POLICY + "---\n" + BINDING.replace("policyName: safe-upgrades", "policyName: other");
+			default -> POLICY.substring(0, POLICY.indexOf("spec:")) + "---\n" + BINDING;
+		};
+		Ingress ingress = airgapBootstrap(crdManifest("gateways") + "---\n" + resources);
+		expectList(List.of());
+		expectAdmissionState(false, false);
 
 		// When / Then
-		assertThatThrownBy(() -> install(ingress))
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining(source.toString())
-			.hasMessageContaining(missingKind + " named " + POLICY_NAME);
-		verifyNoInteractions(k8sClient, deployer);
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining(POLICY_NAME);
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH);
+	}
+
+	@Test
+	void stopsBeforeListingCrdsWhenTheBundleCannotBeParsed() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap("metadata: [unterminated");
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.hasMessageContaining("gateway-api-standard-install.yaml");
+		assertThat(server.getRequestCount()).isZero();
+	}
+
+	@Test
+	void doesNotCreateAdmissionProtectionWhenTheEstablishedCheckFails() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		expectMissing(GATEWAYS);
+		server.expect().post().withPath(CRDS).andReturn(201, crd("gateways", GROUP, "v1.6.1")).once();
+		server.expect().get().withPath(GATEWAYS).andReturn(403, status(403, "Forbidden")).once();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining("Established");
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH, "GET " + GATEWAYS,
+			"POST " + CRDS, "GET " + GATEWAYS);
+	}
+
+	@Test
+	void stopsBeforeCreatingCrdsWhenTheAdmissionLookupFails() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		server.expect().get().withPath(POLICY_PATH).andReturn(403, status(403, "Forbidden")).once();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining(POLICY_NAME);
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
+	}
+
+	@Test
+	void rejectsAnIncompleteAdmissionLookupInsteadOfTreatingItAsAbsent() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		server.expect().get().withPath(POLICY_PATH).andReturn(200, "{}").once();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining("Incomplete GET response");
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
+	}
+
+	@Test
+	void stopsOnAdmissionCreateErrorWithoutCreatingTheBinding() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		expectNewCrd("gateways");
+		server.expect().post().withPath(POLICIES).andReturn(403, status(403, "Forbidden")).once();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining(POLICY_NAME);
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH,
+			"GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES);
+	}
+
+	@Test
+	void stopsOnListFailureBeforeAnyOtherClusterRequest() throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		server.expect().get().withPath(CRDS).andReturn(403, status(403, "Forbidden")).once();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining(GROUP);
+		assertRequests("GET " + CRDS);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"false,false", "true,true"})
+	void skipsTheEntireGatewayBootstrapWhenDisabledOrSkipped(boolean active, boolean skipCrds) throws Exception {
+		// Given
+		config.getFeatures().getIngress().setActive(active);
+		config.getApplication().setSkipCrds(skipCrds);
+		Ingress ingress = spy(createIngress());
+
+		// When / Then
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+		verify(ingress, never()).gatewayApiBundleLocation(any());
+		verifyNoInteractions(k8sClient);
 	}
 
 	@Test
@@ -517,6 +675,7 @@ class IngressTest {
 		verify(ingress, never()).gatewayApiBundleLocation(any());
 		verify(helmClient, never()).template(anyString(), anyString(), any());
 		verify(k8sClient, never()).applyYaml(anyString());
+		verify(k8sClient, never()).listCrdsByGroup(anyString());
 	}
 
 	@Test
@@ -574,15 +733,92 @@ class IngressTest {
 		return Files.writeString(bundleDir.resolve("gateway-api-standard-install.yaml"), bundle);
 	}
 
-	private static String admissionResource(String kind) {
+	private Ingress bootstrapIngress() throws GitAPIException {
+		k8sClient = spy(new K8sClient());
+		k8sClient.setClient(client);
+		return spy(createIngress());
+	}
+
+	private Ingress airgapBootstrap(String bundle) throws Exception {
+		config.getApplication().setSkipCrds(false);
+		writeAirgapBundle(bundle);
+		return bootstrapIngress();
+	}
+
+	private static String bundle() {
+		return String.join("---\n", POLICY, crdManifest("gateways"), BINDING);
+	}
+
+	private static String crdManifest(String plural) {
 		return """
-			apiVersion: %s
-			kind: %s
+			apiVersion: apiextensions.k8s.io/v1
+			kind: CustomResourceDefinition
 			metadata:
-			  name: %s
+			  name: %s.%s
 			spec:
-			  sample: preserved
-			""".formatted(ADMISSION_VERSION, kind, POLICY_NAME);
+			  group: %s
+			  names:
+			    plural: %s
+			""".formatted(plural, GROUP, GROUP, plural);
+	}
+
+	private static Map<String, Object> crd(String plural, String group, String version) {
+		return Map.of("apiVersion", "apiextensions.k8s.io/v1", "kind", "CustomResourceDefinition",
+			"metadata", Map.of("name", plural + "." + group, "annotations", Map.of(GROUP + "/bundle-version", version)),
+			"spec", Map.of("group", group),
+			"status", Map.of("conditions", List.of(Map.of("type", "Established", "status", "True"))));
+	}
+
+	private void expectList(List<?> items) {
+		server.expect().get().withPath(CRDS).andReturn(200, Map.of(
+			"apiVersion", "apiextensions.k8s.io/v1", "kind", "CustomResourceDefinitionList",
+			"metadata", Map.of("resourceVersion", "1"), "items", items)).once();
+	}
+
+	private void expectAdmissionState(boolean policyExists, boolean bindingExists) {
+		expectAdmissionGet(POLICY_PATH, POLICY, policyExists);
+		expectAdmissionGet(BINDING_PATH, BINDING, bindingExists);
+	}
+
+	private void expectAdmissionGet(String path, String manifest, boolean exists) {
+		if (exists) {
+			server.expect().get().withPath(path).andReturn(200, YAML_MAPPER.readTree(manifest).toString()).once();
+		} else {
+			expectMissing(path);
+		}
+	}
+
+	private void expectMissing(String path) {
+		server.expect().get().withPath(path).andReturn(404, status(404, "NotFound")).once();
+	}
+
+	private void expectNewCrd(String plural) {
+		String path = CRDS + "/" + plural + "." + GROUP;
+		Map<String, Object> created = crd(plural, GROUP, "v1.6.1");
+		expectMissing(path);
+		server.expect().post().withPath(CRDS).andReturn(201, created).once();
+		server.expect().get().withPath(path).andReturn(200, created).once();
+	}
+
+	private void expectAdmissionCreate(String collection, String manifest, int code) {
+		Object response = code == 409 ? status(code, "AlreadyExists") : YAML_MAPPER.readTree(manifest).toString();
+		server.expect().post().withPath(collection).andReturn(code, response).once();
+	}
+
+	private static Map<String, Object> status(int code, String reason) {
+		return Map.of("apiVersion", "v1", "kind", "Status", "status", "Failure", "code", code, "reason", reason);
+	}
+
+	private void assertRequests(String... expected) throws InterruptedException {
+		assertThat(server.getRequestCount()).isEqualTo(expected.length);
+		for (String operation : expected) {
+			RecordedRequest request = server.takeRequest();
+			assertThat(request.getMethod() + " " + request.getPath()).isEqualTo(operation);
+			if (operation.equals("POST " + POLICIES) || operation.equals("POST " + BINDINGS)) {
+				String manifest = operation.equals("POST " + POLICIES) ? POLICY : BINDING;
+				assertThat(YAML_MAPPER.readTree(request.getUtf8Body())).isEqualTo(YAML_MAPPER.readTree(manifest));
+			}
+		}
 	}
 
 	private boolean install(Ingress ingress) {

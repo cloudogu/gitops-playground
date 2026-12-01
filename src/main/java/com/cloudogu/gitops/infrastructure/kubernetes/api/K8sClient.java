@@ -30,11 +30,13 @@ import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import io.fabric8.kubernetes.client.ResourceNotFoundException;
 import io.fabric8.kubernetes.client.dsl.NonDeletingOperation;
 import io.fabric8.kubernetes.client.dsl.Resource;
 import io.fabric8.kubernetes.client.dsl.base.PatchContext;
 import io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext;
 import io.fabric8.kubernetes.client.utils.Serialization;
+import io.micronaut.core.util.StringUtils;
 import jakarta.inject.Singleton;
 import lombok.Getter;
 import lombok.Setter;
@@ -628,25 +630,102 @@ public class K8sClient {
 		return configMap.getData().get(key);
 	}
 
+	public List<CustomResourceDefinition> listCrdsByGroup(String group) {
+		StrictCustomResourceDefinitionList definitions;
+		try {
+			definitions = client.resources(CustomResourceDefinition.class, StrictCustomResourceDefinitionList.class).list();
+		} catch (KubernetesClientException exception) {
+			throw new IllegalStateException(
+				"Failed to list customresourcedefinitions.apiextensions.k8s.io for group %s: %s"
+					.formatted(group, exception.getMessage()), exception);
+		}
+		if (definitions == null || !definitions.isComplete()) {
+			throw new IllegalStateException("Incomplete CRD list for group " + group);
+		}
+		List<CustomResourceDefinition> matches = new ArrayList<>();
+		for (CustomResourceDefinition definition : definitions.getItems()) {
+			if (definition == null || definition.getSpec() == null || !StringUtils.hasText(definition.getSpec().getGroup())
+				|| definition.getMetadata() == null || !StringUtils.hasText(definition.getMetadata().getName())
+				|| !"CustomResourceDefinition".equals(definition.getKind())
+				|| !"apiextensions.k8s.io/v1".equals(definition.getApiVersion())) {
+				throw new IllegalStateException("Incomplete CRD in list for group " + group);
+			}
+			if (group.equals(definition.getSpec().getGroup())) {
+				matches.add(definition);
+			}
+		}
+		return matches;
+	}
+
+	public <T extends HasMetadata> boolean clusterResourceExists(Class<T> type, String name) {
+		try {
+			return getClusterResource(type, name) != null;
+		} catch (KubernetesClientException exception) {
+			throw new IllegalStateException("Failed to get %s %s: %s"
+				.formatted(type.getSimpleName(), name, exception.getMessage()), exception);
+		}
+	}
+
+	private <T extends HasMetadata> T getClusterResource(Class<T> type, String name) {
+		try {
+			T existing = client.resources(type).withName(name).require();
+			requireNamedResponse(existing, type.getSimpleName(), name, "GET");
+			return existing;
+		} catch (ResourceNotFoundException exception) {
+			// Fabric8 require() wraps other API failures in the same exception as a 404.
+			if (exception.getCause() instanceof KubernetesClientException cause) {
+				if (cause.getCode() == 404) {
+					return null;
+				}
+				throw cause;
+			}
+			throw exception;
+		}
+	}
+
+	public boolean createClusterResource(HasMetadata resource) {
+		String name = resource.getMetadata().getName();
+		try {
+			HasMetadata created = client.resource(resource).create();
+			requireNamedResponse(created, resource.getKind(), name, "CREATE");
+			return true;
+		} catch (KubernetesClientException exception) {
+			if (isAlreadyExists(exception)) {
+				return false;
+			}
+			throw new IllegalStateException("Failed to create %s %s".formatted(resource.getKind(), name), exception);
+		}
+	}
+
 	/**
 	 * Creates missing CRDs and reuses existing definitions without modifying them. Waits for each CRD to report
 	 * {@code Established=True}, including CRDs created concurrently by another client.
 	 *
 	 * @param yamlLocation HTTP(S) URL, file or directory containing at least one named {@code apiextensions.k8s.io/v1}
 	 *                     CRD. Other resource kinds are ignored.
+	 * @return true if this call created every CRD
 	 */
-	public void createMissingCrdsAndWait(String yamlLocation) {
-		List<CustomResourceDefinition> definitions = loadCrdManifests(yamlLocation);
+	public boolean createMissingCrdsAndWait(String yamlLocation) {
+		return bootstrapDefinitions(loadCrdManifests(yamlLocation), yamlLocation);
+	}
+
+	public boolean createMissingCrdsAndWait(List<HasMetadata> bundle, String source) {
+		return bootstrapDefinitions(crdDefinitions(bundle, source), source);
+	}
+
+	private boolean bootstrapDefinitions(List<CustomResourceDefinition> definitions, String yamlLocation) {
 		if (definitions.isEmpty()) {
 			throw new IllegalArgumentException("No CRDs found in " + yamlLocation);
 		}
+		boolean allCreated = true;
 		for (CustomResourceDefinition definition : definitions) {
 			String name = definition.getMetadata().getName();
-			if (readCrd(name, "check whether it exists") == null) {
-				createCrd(definition, name);
+			if (readCrd(name, "check whether it exists") != null || !createCrd(definition, name)) {
+				allCreated = false;
 			}
 			waitForBootstrapCrd(name);
 		}
+		return allCreated;
 	}
 
 	private List<CustomResourceDefinition> loadCrdManifests(String yamlLocation) {
@@ -673,10 +752,14 @@ public class K8sClient {
 	}
 
 	private List<CustomResourceDefinition> loadCrdManifests(InputStream stream, String source) {
-		List<HasMetadata> resources = executeWithErrorHandling(
-			"load YAML from " + source,
-			() -> loadYamlItems(stream, source)
-		);
+		return crdDefinitions(readYamlResources(stream, source), source);
+	}
+
+	public List<HasMetadata> readYamlResources(InputStream stream, String source) {
+		return executeWithErrorHandling("load YAML from " + source, () -> loadYamlItems(stream, source));
+	}
+
+	private static List<CustomResourceDefinition> crdDefinitions(List<HasMetadata> resources, String source) {
 		List<CustomResourceDefinition> definitions = new ArrayList<>();
 		for (HasMetadata resource : resources) {
 			if (!"CustomResourceDefinition".equals(resource.getKind())) {
@@ -731,11 +814,7 @@ public class K8sClient {
 
 	private CustomResourceDefinition readCrd(String name, String purpose) {
 		try {
-			return client.apiextensions()
-						 .v1()
-						 .customResourceDefinitions()
-						 .withName(name)
-						 .get();
+			return getClusterResource(CustomResourceDefinition.class, name);
 		} catch (KubernetesClientException exception) {
 			throw new IllegalStateException(
 				"Failed to read CRD %s to %s: %s".formatted(name, purpose, exception.getMessage()),
@@ -744,16 +823,17 @@ public class K8sClient {
 		}
 	}
 
-	private void createCrd(CustomResourceDefinition definition, String name) {
+	private boolean createCrd(CustomResourceDefinition definition, String name) {
 		try {
-			client.apiextensions()
-				  .v1()
-				  .customResourceDefinitions()
-				  .resource(definition)
-				  .create();
+			CustomResourceDefinition created = client.apiextensions()
+				.v1()
+				.customResourceDefinitions()
+				.resource(definition)
+				.create();
+			requireNamedResponse(created, definition.getKind(), name, "CREATE");
+			return true;
 		} catch (KubernetesClientException exception) {
-			if (exception.getCode() != 409 || exception.getStatus() == null
-				|| !"AlreadyExists".equals(exception.getStatus().getReason())) {
+			if (!isAlreadyExists(exception)) {
 				throw new IllegalStateException(
 					"Failed to create CRD %s: %s".formatted(name, exception.getMessage()),
 					exception
@@ -765,7 +845,20 @@ public class K8sClient {
 					exception
 				);
 			}
+			return false;
 		}
+	}
+
+	private static void requireNamedResponse(HasMetadata response, String kind, String name, String operation) {
+		if (response == null || !kind.equals(response.getKind()) || response.getMetadata() == null
+			|| !name.equals(response.getMetadata().getName())) {
+			throw new IllegalStateException("Incomplete %s response for %s %s".formatted(operation, kind, name));
+		}
+	}
+
+	private static boolean isAlreadyExists(KubernetesClientException exception) {
+		return exception.getCode() == 409 && exception.getStatus() != null
+			&& "AlreadyExists".equals(exception.getStatus().getReason());
 	}
 
 	private void waitForBootstrapCrd(String name) {

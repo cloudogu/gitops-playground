@@ -1051,6 +1051,99 @@ class K8sClientTest {
 		});
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void listsOnlyCrdsFromRequestedGroup(boolean empty) throws InterruptedException {
+		// Given
+		List<?> items = empty ? List.of() : List.of(
+			Map.of("metadata", Map.of("name", WIDGET_CRD), "spec", Map.of("group", "example.com")),
+			Map.of("metadata", Map.of("name", "widgets.other.io"), "spec", Map.of("group", "other.io")));
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(200, Map.of(
+			"apiVersion", "apiextensions.k8s.io/v1", "kind", "CustomResourceDefinitionList",
+			"metadata", Map.of("resourceVersion", "1"), "items", items)).once();
+
+		// When / Then
+		assertThat(k8sApiClient.listCrdsByGroup("example.com"))
+			.extracting(definition -> definition.getMetadata().getName())
+			.containsExactlyElementsOf(empty ? List.of() : List.of(WIDGET_CRD));
+		takeRequest("GET", CRD_COLLECTION);
+		assertThat(server.getRequestCount()).isOne();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void rejectsPartialCrdList(boolean hasContinuation) throws InterruptedException {
+		// Given
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(200, Map.of(
+			"apiVersion", "apiextensions.k8s.io/v1", "kind", "CustomResourceDefinitionList",
+			"metadata", hasContinuation ? Map.of("continue", "next-page") : Map.of("remainingItemCount", 1),
+			"items", List.of())).once();
+
+		// When / Then
+		assertThat(assertThrows(IllegalStateException.class, () -> k8sApiClient.listCrdsByGroup("example.com")))
+			.hasMessageContaining("Incomplete CRD list for group example.com");
+		takeRequest("GET", CRD_COLLECTION);
+		assertThat(server.getRequestCount()).isOne();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"",
+		"{}",
+		"null",
+		"[]",
+		"{invalid",
+		"{\"kind\":\"CustomResourceDefinitionList\",\"metadata\":{},\"items\":[]}",
+		"{\"apiVersion\":\"apiextensions.k8s.io/v1\",\"metadata\":{},\"items\":[]}",
+		"{\"apiVersion\":\"apiextensions.k8s.io/v1\",\"kind\":\"CustomResourceDefinitionList\",\"items\":[]}",
+		"{\"apiVersion\":\"apiextensions.k8s.io/v1\",\"kind\":\"Status\",\"metadata\":{},\"items\":[]}"
+	})
+	void rejectsInvalidCrdListEnvelope(String response) throws InterruptedException {
+		assertInvalidCrdListResponse(response);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"",
+		",\"items\":null",
+		",\"items\":{}",
+		",\"items\":\"invalid\"",
+		",\"items\":[null]",
+		",\"items\":[{}]",
+		",\"items\":[{\"metadata\":{\"name\":\"widgets\"},\"spec\":{}}]"
+	})
+	void rejectsMissingOrUnreadableCrdItems(String items) throws InterruptedException {
+		assertInvalidCrdListResponse("""
+			{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinitionList","metadata":{"resourceVersion":"1"}%s}
+			""".formatted(items));
+	}
+
+	private void assertInvalidCrdListResponse(String response) throws InterruptedException {
+		// Given
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(200, response).once();
+
+		// When / Then
+		assertThat(assertThrows(IllegalStateException.class, () -> k8sApiClient.listCrdsByGroup("example.com")))
+			.hasMessageContaining("example.com");
+		takeRequest("GET", CRD_COLLECTION);
+		assertThat(server.getRequestCount()).isOne();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"403,Forbidden", "400,BadRequest"})
+	void preservesCrdListApiError(int code, String reason) throws InterruptedException {
+		// Given
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(code, errorStatus(code, reason)).once();
+
+		// When / Then
+		assertThat(assertThrows(IllegalStateException.class, () -> k8sApiClient.listCrdsByGroup("example.com")))
+			.hasMessageContaining("list customresourcedefinitions.apiextensions.k8s.io for group example.com")
+			.hasMessageContaining(reason)
+			.hasCauseInstanceOf(KubernetesClientException.class);
+		takeRequest("GET", CRD_COLLECTION);
+		assertThat(server.getRequestCount()).isOne();
+	}
+
 	@Test
 	void createMissingCrdsAndWaitCreatesAnAbsentCrdAndPollsUntilEstablished() throws IOException, InterruptedException {
 		// Given
@@ -1062,7 +1155,7 @@ class K8sClientTest {
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, crdResponse(WIDGET_CRD, "True")).once();
 
 		// When
-		k8sApiClient.createMissingCrdsAndWait(yamlFile.toString());
+		assertThat(k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())).isTrue();
 
 		// Then
 		assertThat(server.getRequestCount()).isEqualTo(4);
@@ -1085,8 +1178,8 @@ class K8sClientTest {
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, established).times(3);
 
 		// When
-		k8sApiClient.createMissingCrdsAndWait(yamlFile.toString());
-		k8sApiClient.createMissingCrdsAndWait(yamlFile.toString());
+		assertThat(k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())).isFalse();
+		assertThat(k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())).isFalse();
 
 		// Then
 		assertThat(server.getRequestCount()).isEqualTo(5);
@@ -1141,7 +1234,7 @@ class K8sClientTest {
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, crdResponse(WIDGET_CRD, "True")).once();
 
 		// When
-		k8sApiClient.createMissingCrdsAndWait(yamlFile.toString());
+		assertThat(k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())).isFalse();
 
 		// Then
 		assertThat(server.getRequestCount()).isEqualTo(5);
