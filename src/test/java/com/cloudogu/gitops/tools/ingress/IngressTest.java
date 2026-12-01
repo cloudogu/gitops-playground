@@ -519,8 +519,10 @@ class IngressTest {
 		expectList(List.of());
 		expectAdmissionState(false, false);
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining(POLICY_NAME);
 		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH);
 	}
@@ -530,8 +532,10 @@ class IngressTest {
 		// Given
 		Ingress ingress = airgapBootstrap("metadata: [unterminated");
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.hasMessageContaining("gateway-api-standard-install.yaml");
 		assertThat(server.getRequestCount()).isZero();
 	}
@@ -546,8 +550,10 @@ class IngressTest {
 		server.expect().post().withPath(CRDS).andReturn(201, crd("gateways", GROUP, "v1.6.1")).once();
 		server.expect().get().withPath(GATEWAYS).andReturn(403, status(403, "Forbidden")).once();
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining("Established");
 		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH, "GET " + GATEWAYS,
 			"POST " + CRDS, "GET " + GATEWAYS);
@@ -560,8 +566,10 @@ class IngressTest {
 		expectList(List.of());
 		server.expect().get().withPath(POLICY_PATH).andReturn(403, status(403, "Forbidden")).once();
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining(POLICY_NAME);
 		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
 	}
@@ -573,8 +581,10 @@ class IngressTest {
 		expectList(List.of());
 		server.expect().get().withPath(POLICY_PATH).andReturn(200, "{}").once();
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining("Incomplete GET response");
 		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
 	}
@@ -588,8 +598,10 @@ class IngressTest {
 		expectNewCrd("gateways");
 		server.expect().post().withPath(POLICIES).andReturn(403, status(403, "Forbidden")).once();
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining(POLICY_NAME);
 		assertRequests("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH,
 			"GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES);
@@ -601,8 +613,10 @@ class IngressTest {
 		Ingress ingress = airgapBootstrap(bundle());
 		server.expect().get().withPath(CRDS).andReturn(403, status(403, "Forbidden")).once();
 
+		DeploymentContext context = new ContextBuilder(config).build();
+
 		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(new ContextBuilder(config).build()))
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining(GROUP);
 		assertRequests("GET " + CRDS);
 	}

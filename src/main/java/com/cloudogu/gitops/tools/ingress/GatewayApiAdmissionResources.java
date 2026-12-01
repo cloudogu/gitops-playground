@@ -10,10 +10,10 @@ record GatewayApiAdmissionResources(ValidatingAdmissionPolicy policy, Validating
 
 	static GatewayApiAdmissionResources from(List<HasMetadata> bundle, String name, String source) {
 		ValidatingAdmissionPolicy policy = select(bundle, ValidatingAdmissionPolicy.class, name, source);
-		ValidatingAdmissionPolicyBinding binding = select(bundle, ValidatingAdmissionPolicyBinding.class, name, source);
 		if (policy.getSpec() == null || policy.getSpec().getMatchConstraints() == null) {
 			throw new IllegalArgumentException("Invalid match constraints for Gateway API policy %s in %s".formatted(name, source));
 		}
+		ValidatingAdmissionPolicyBinding binding = select(bundle, ValidatingAdmissionPolicyBinding.class, name, source);
 		if (binding.getSpec() == null || !name.equals(binding.getSpec().getPolicyName())
 			|| binding.getSpec().getValidationActions() == null || binding.getSpec().getValidationActions().isEmpty()) {
 			throw new IllegalArgumentException("Invalid binding for Gateway API policy %s in %s".formatted(name, source));

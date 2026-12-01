@@ -47,6 +47,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -630,6 +631,9 @@ public class K8sClient {
 		return configMap.getData().get(key);
 	}
 
+	/**
+	 * Lists CRDs in the requested API group after verifying that the entire cluster-wide response is complete.
+	 */
 	public List<CustomResourceDefinition> listCrdsByGroup(String group) {
 		StrictCustomResourceDefinitionList definitions;
 		try {
@@ -644,10 +648,7 @@ public class K8sClient {
 		}
 		List<CustomResourceDefinition> matches = new ArrayList<>();
 		for (CustomResourceDefinition definition : definitions.getItems()) {
-			if (definition == null || definition.getSpec() == null || !StringUtils.hasText(definition.getSpec().getGroup())
-				|| definition.getMetadata() == null || !StringUtils.hasText(definition.getMetadata().getName())
-				|| !"CustomResourceDefinition".equals(definition.getKind())
-				|| !"apiextensions.k8s.io/v1".equals(definition.getApiVersion())) {
+			if (!isListableCrd(definition)) {
 				throw new IllegalStateException("Incomplete CRD in list for group " + group);
 			}
 			if (group.equals(definition.getSpec().getGroup())) {
@@ -657,6 +658,23 @@ public class K8sClient {
 		return matches;
 	}
 
+	private static boolean isListableCrd(CustomResourceDefinition definition) {
+		return definition != null && isV1Crd(definition) && hasCrdNameAndGroup(definition);
+	}
+
+	private static boolean isV1Crd(CustomResourceDefinition definition) {
+		return "CustomResourceDefinition".equals(definition.getKind())
+			&& "apiextensions.k8s.io/v1".equals(definition.getApiVersion());
+	}
+
+	private static boolean hasCrdNameAndGroup(CustomResourceDefinition definition) {
+		return definition.getMetadata() != null && StringUtils.hasText(definition.getMetadata().getName())
+			&& definition.getSpec() != null && StringUtils.hasText(definition.getSpec().getGroup());
+	}
+
+	/**
+	 * Checks for a named cluster-scoped resource. Only an HTTP 404 indicates absence.
+	 */
 	public <T extends HasMetadata> boolean clusterResourceExists(Class<T> type, String name) {
 		try {
 			return getClusterResource(type, name) != null;
@@ -674,7 +692,7 @@ public class K8sClient {
 		} catch (ResourceNotFoundException exception) {
 			// Fabric8 require() wraps other API failures in the same exception as a 404.
 			if (exception.getCause() instanceof KubernetesClientException cause) {
-				if (cause.getCode() == 404) {
+				if (cause.getCode() == HttpURLConnection.HTTP_NOT_FOUND) {
 					return null;
 				}
 				throw cause;
@@ -683,6 +701,9 @@ public class K8sClient {
 		}
 	}
 
+	/**
+	 * Creates a cluster-scoped resource. Returns false if Kubernetes reports that it already exists.
+	 */
 	public boolean createClusterResource(HasMetadata resource) {
 		String name = resource.getMetadata().getName();
 		try {
@@ -709,6 +730,10 @@ public class K8sClient {
 		return bootstrapDefinitions(loadCrdManifests(yamlLocation), yamlLocation);
 	}
 
+	/**
+	 * Creates missing CRDs from a parsed bundle and waits for every CRD to become established.
+	 * Returns true if this call created every CRD.
+	 */
 	public boolean createMissingCrdsAndWait(List<HasMetadata> bundle, String source) {
 		return bootstrapDefinitions(crdDefinitions(bundle, source), source);
 	}
@@ -755,6 +780,9 @@ public class K8sClient {
 		return crdDefinitions(readYamlResources(stream, source), source);
 	}
 
+	/**
+	 * Reads Kubernetes resources from a YAML stream, closes it and reports parsing errors with their source.
+	 */
 	public List<HasMetadata> readYamlResources(InputStream stream, String source) {
 		return executeWithErrorHandling("load YAML from " + source, () -> loadYamlItems(stream, source));
 	}
@@ -857,7 +885,7 @@ public class K8sClient {
 	}
 
 	private static boolean isAlreadyExists(KubernetesClientException exception) {
-		return exception.getCode() == 409 && exception.getStatus() != null
+		return exception.getCode() == HttpURLConnection.HTTP_CONFLICT && exception.getStatus() != null
 			&& "AlreadyExists".equals(exception.getStatus().getReason());
 	}
 

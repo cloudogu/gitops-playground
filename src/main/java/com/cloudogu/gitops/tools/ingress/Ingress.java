@@ -235,14 +235,14 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 
 		Optional<GatewayApiAdmissionResources> admission = admissionResourcesForFirstInstall(bundle, source);
 		boolean allCreated = k8sClient.createMissingCrdsAndWait(bundle, source);
-		if (admission.isEmpty()) {
-			return;
-		}
+		admission.ifPresent(resources -> installAdmissionResources(resources, allCreated));
+	}
+
+	private void installAdmissionResources(GatewayApiAdmissionResources resources, boolean allCreated) {
 		if (!allCreated) {
 			log.info("A Gateway API CRD was created concurrently. Skipping admission protection and continuing deployment.");
 			return;
 		}
-		GatewayApiAdmissionResources resources = admission.orElseThrow();
 		if (!k8sClient.createClusterResource(resources.policy())) {
 			log.info("Gateway API admission policy already exists. Skipping the binding and continuing deployment.");
 			return;
