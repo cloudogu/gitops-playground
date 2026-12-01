@@ -119,6 +119,12 @@ pipeline {
                             sh '''
                                 mkdir -p "$WORKSPACE/.maven-home/.m2/repository"
 
+                                # SonarQube needs the develop ref to compare new code on feature branches.
+                                if [ "$BRANCH_NAME" != "develop" ] && [ "$BRANCH_NAME" != "main" ]; then
+                                    git fetch --no-tags origin +refs/heads/develop:refs/remotes/origin/develop
+                                    git rev-parse --verify refs/remotes/origin/develop
+                                fi
+
                                 mvn -B \
                                     -Dmaven.repo.local="$WORKSPACE/.maven-home/.m2/repository" \
                                     clean verify sonar:sonar \
