@@ -119,17 +119,29 @@ pipeline {
                             sh '''
                                 mkdir -p "$WORKSPACE/.maven-home/.m2/repository"
 
-                                # SonarQube needs the develop ref to compare new code on feature branches.
-                                if [ "$BRANCH_NAME" != "develop" ] && [ "$BRANCH_NAME" != "main" ]; then
-                                    git fetch --no-tags origin +refs/heads/develop:refs/remotes/origin/develop
-                                    git rev-parse --verify refs/remotes/origin/develop
+                                # PR jobs compare against their actual target; other work branches use develop.
+                                reference_branch=''
+                                if [ -n "${CHANGE_ID:-}" ]; then
+                                    : "${CHANGE_TARGET:?PR builds require CHANGE_TARGET}"
+                                    reference_branch="$CHANGE_TARGET"
+                                elif [ "$BRANCH_NAME" != "develop" ] && [ "$BRANCH_NAME" != "main" ]; then
+                                    reference_branch='develop'
+                                fi
+
+                                set --
+                                if [ -n "$reference_branch" ]; then
+                                    git fetch --no-tags origin \
+                                        "+refs/heads/$reference_branch:refs/remotes/origin/$reference_branch"
+                                    git rev-parse --verify "refs/remotes/origin/$reference_branch"
+                                    set -- "-Dsonar.newCode.referenceBranch=$reference_branch"
                                 fi
 
                                 mvn -B \
                                     -Dmaven.repo.local="$WORKSPACE/.maven-home/.m2/repository" \
                                     clean verify sonar:sonar \
                                     -Dsonar.projectKey=gitops-playground \
-                                    -Dsonar.branch.name="$BRANCH_NAME"
+                                    -Dsonar.branch.name="$BRANCH_NAME" \
+                                    "$@"
                             '''
                         }
                     }
