@@ -698,7 +698,7 @@ public class K8sClient {
 			requireNamedResponse(existing, type.getSimpleName(), name, "GET");
 			return existing;
 		} catch (ResourceNotFoundException exception) {
-			// Fabric8 require() wraps other API failures in the same exception as a 404.
+			// Unlike get(), require() keeps a 404 distinguishable from a successful JSON null response.
 			if (exception.getCause() instanceof KubernetesClientException cause) {
 				if (cause.getCode() == HttpURLConnection.HTTP_NOT_FOUND) {
 					return null;
@@ -768,30 +768,40 @@ public class K8sClient {
 	}
 
 	private List<CustomResourceDefinition> loadCrdManifests(String yamlLocation) {
+		File location = new File(yamlLocation);
+		if (!location.isDirectory()) {
+			return crdDefinitions(readYamlResources(yamlLocation), yamlLocation);
+		}
+		List<CustomResourceDefinition> definitions = new ArrayList<>();
 		try {
-			if (yamlLocation.startsWith("http://") || yamlLocation.startsWith("https://")) {
-				URLConnection connection = URI.create(yamlLocation).toURL().openConnection();
-				connection.setConnectTimeout(FABRIC8_CONNECTION_TIMEOUT_MILLIS);
-				connection.setReadTimeout(FABRIC8_REQUEST_TIMEOUT_MILLIS);
-				return loadCrdManifests(connection.getInputStream(), yamlLocation);
+			for (File file : listYamlFiles(location)) {
+				String source = file.getAbsolutePath();
+				definitions.addAll(crdDefinitions(readYamlResources(source), source));
 			}
-
-			File location = new File(yamlLocation);
-			if (location.isDirectory()) {
-				List<CustomResourceDefinition> definitions = new ArrayList<>();
-				for (File file : listYamlFiles(location)) {
-					definitions.addAll(loadCrdManifests(Files.newInputStream(file.toPath()), file.getAbsolutePath()));
-				}
-				return definitions;
-			}
-			return loadCrdManifests(Files.newInputStream(location.toPath()), yamlLocation);
 		} catch (IOException exception) {
 			throw new UncheckedIOException("Failed to load CRD manifests from " + yamlLocation, exception);
 		}
+		return definitions;
 	}
 
-	private List<CustomResourceDefinition> loadCrdManifests(InputStream stream, String source) {
-		return crdDefinitions(readYamlResources(stream, source), source);
+	/**
+	 * Reads Kubernetes manifests from a single local file or HTTP(S) URL.
+	 *
+	 * @param source file path or URL of the YAML bundle
+	 * @return the resources parsed from the bundle
+	 */
+	public List<HasMetadata> readYamlResources(String source) {
+		try {
+			if (source.startsWith("http://") || source.startsWith("https://")) {
+				URLConnection connection = URI.create(source).toURL().openConnection();
+				connection.setConnectTimeout(FABRIC8_CONNECTION_TIMEOUT_MILLIS);
+				connection.setReadTimeout(FABRIC8_REQUEST_TIMEOUT_MILLIS);
+				return readYamlResources(connection.getInputStream(), source);
+			}
+			return readYamlResources(Files.newInputStream(Path.of(source)), source);
+		} catch (IOException exception) {
+			throw new UncheckedIOException("Failed to load YAML from " + source, exception);
+		}
 	}
 
 	/**

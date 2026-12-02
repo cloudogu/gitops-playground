@@ -1448,6 +1448,80 @@ class K8sClientTest {
 		assertThat(server.getRequestCount()).isZero();
 	}
 
+	@Test
+	void fabric8GetReturnsNullForBothJsonNullAndNotFound() throws InterruptedException {
+		// Given
+		var resource = client.apiextensions().v1().customResourceDefinitions().withName(WIDGET_CRD);
+		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, "null").once();
+		expectMissingCrd(WIDGET_CRD_PATH);
+
+		// When / Then
+		assertThat(resource.get()).isNull();
+		assertThat(resource.get()).isNull();
+		takeRequest("GET", WIDGET_CRD_PATH);
+		takeRequest("GET", WIDGET_CRD_PATH);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"null", "", "{}"})
+	void invalidCrdGetStopsBeforeCreate(String response) throws Exception {
+		// Given
+		Path file = Files.writeString(tempDir.resolve("crd.yaml"), crdManifest(WIDGET_CRD));
+		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, response).once();
+		String source = file.toString();
+
+		// When / Then
+		assertThat(assertThrows(IllegalStateException.class, () -> k8sApiClient.createMissingCrdsAndWait(source)))
+			.hasMessageContaining(WIDGET_CRD);
+		assertThat(server.getRequestCount()).isOne();
+		takeRequest("GET", WIDGET_CRD_PATH);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void distinguishesExplicitCrdTypeMetadataFromFabric8Defaults(boolean explicit) throws Exception {
+		// Given
+		Map<String, String> item = explicit ? Map.of("kind", "Other", "apiVersion", "other/v2") : Map.of();
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(200, Map.of(
+			"kind", "CustomResourceDefinitionList", "apiVersion", "apiextensions.k8s.io/v1",
+			"metadata", Map.of(), "items", List.of(item))).once();
+
+		// When
+		var definition = client.apiextensions().v1().customResourceDefinitions().list().getItems().getFirst();
+
+		// Then
+		assertThat(definition.getKind()).isEqualTo(explicit ? "Other" : "CustomResourceDefinition");
+		assertThat(definition.getApiVersion()).isEqualTo(explicit ? "other/v2" : "apiextensions.k8s.io/v1");
+		takeRequest("GET", CRD_COLLECTION);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"Other,apiextensions.k8s.io/v1", "CustomResourceDefinition,other/v2"})
+	void rejectsContradictoryItemTypesBeforeFilteringTheGroup(String kind, String apiVersion) throws Exception {
+		// Given
+		Map<String, Object> item = Map.of("kind", kind, "apiVersion", apiVersion,
+			"metadata", Map.of("name", WIDGET_CRD), "spec", Map.of("group", "example.com"));
+		server.expect().get().withPath(CRD_COLLECTION).andReturn(200, Map.of(
+			"kind", "CustomResourceDefinitionList", "apiVersion", "apiextensions.k8s.io/v1",
+			"metadata", Map.of(), "items", List.of(item))).once();
+
+		// When / Then
+		assertThat(assertThrows(IllegalStateException.class, () -> k8sApiClient.listCrdsByGroup("other.io")))
+			.hasMessageContaining("Incomplete CRD");
+		assertThat(server.getRequestCount()).isOne();
+		takeRequest("GET", CRD_COLLECTION);
+	}
+
+	@Test
+	void reportsTheUnreadableYamlSource() {
+		// Given
+		String missing = tempDir.resolve("missing.yaml").toString();
+
+		// When / Then
+		assertThat(assertThrows(java.io.UncheckedIOException.class, () -> k8sApiClient.readYamlResources(missing)))
+			.hasMessageContaining(missing);
+	}
+
 	private void expectMissingCrd(String path) {
 		server.expect().get().withPath(path).andReturn(404, errorStatus(404, "NotFound")).once();
 	}

@@ -19,6 +19,7 @@ import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmiss
 import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmissionPolicyBinding;
 import freemarker.template.Configuration;
 import freemarker.template.DefaultObjectWrapperBuilder;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.micronaut.core.annotation.Order;
 import jakarta.inject.Singleton;
 import lombok.Getter;
@@ -27,10 +28,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URI;
-import java.net.URLConnection;
+import java.net.HttpURLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -127,16 +126,6 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 		imagePullSecretCreator.createIfRequired(toolConfig().imagePullSecret(), namespace);
 	}
 
-	private static InputStream openGatewayApiBundle(String source, boolean airgapped) throws IOException {
-		if (airgapped) {
-			return Files.newInputStream(Path.of(source));
-		}
-		URLConnection connection = URI.create(source).toURL().openConnection();
-		connection.setConnectTimeout(10_000);
-		connection.setReadTimeout(60_000);
-		return connection.getInputStream();
-	}
-
 	/**
 	 * In operator mode Argo CD is registered namespaced and cannot sync cluster-scoped resources.
 	 * Without the ClusterRole Traefik cannot watch Ingresses and answers every request with 404.
@@ -226,12 +215,7 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 
 		String source = gatewayApiBundleLocation(config);
 		log.debug("Bootstrapping Gateway API CRDs before tool deployment from {}", source);
-		List<HasMetadata> bundle;
-		try (InputStream stream = openGatewayApiBundle(source, config.airgapped())) {
-			bundle = k8sClient.readYamlResources(stream, source);
-		} catch (IOException exception) {
-			throw new UncheckedIOException("Failed to load Gateway API bundle from " + source, exception);
-		}
+		List<HasMetadata> bundle = k8sClient.readYamlResources(source);
 
 		Optional<GatewayApiAdmissionResources> admission = admissionResourcesForFirstInstall(bundle, source);
 		boolean allCreated = k8sClient.createMissingCrdsAndWait(bundle, source);
@@ -243,12 +227,16 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 			log.info("A Gateway API CRD was created concurrently. Skipping admission protection and continuing deployment.");
 			return;
 		}
-		if (!k8sClient.createClusterResource(resources.policy())) {
-			log.info("Gateway API admission policy already exists. Skipping the binding and continuing deployment.");
-			return;
-		}
-		if (!k8sClient.createClusterResource(resources.binding())) {
-			log.info("Gateway API admission binding already exists. Leaving it unchanged and continuing deployment.");
+		try {
+			if (!k8sClient.createClusterResource(resources.policy())) {
+				log.info("Gateway API admission policy already exists. Skipping the binding and continuing deployment.");
+				return;
+			}
+			if (!k8sClient.createClusterResource(resources.binding())) {
+				log.info("Gateway API admission binding already exists. Leaving it unchanged and continuing deployment.");
+			}
+		} catch (IllegalStateException exception) {
+			warnOnForbiddenAdmissionAccess(exception);
 		}
 	}
 
@@ -257,13 +245,27 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 			log.info("Existing Gateway API CRDs found. Leaving admission resources unchanged and continuing deployment.");
 			return Optional.empty();
 		}
-		boolean policyExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicy.class, GATEWAY_ADMISSION_NAME);
-		boolean bindingExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicyBinding.class, GATEWAY_ADMISSION_NAME);
-		if (policyExists || bindingExists) {
-			log.info("Existing Gateway API admission resources found. Leaving the pair unchanged and continuing deployment.");
+		try {
+			boolean policyExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicy.class, GATEWAY_ADMISSION_NAME);
+			boolean bindingExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicyBinding.class, GATEWAY_ADMISSION_NAME);
+			if (policyExists || bindingExists) {
+				log.info("Existing Gateway API admission resources found. Leaving the pair unchanged and continuing deployment.");
+				return Optional.empty();
+			}
+		} catch (IllegalStateException exception) {
+			warnOnForbiddenAdmissionAccess(exception);
 			return Optional.empty();
 		}
 		return Optional.of(GatewayApiAdmissionResources.from(bundle, GATEWAY_ADMISSION_NAME, source));
+	}
+
+	private static void warnOnForbiddenAdmissionAccess(IllegalStateException exception) {
+		if (!(exception.getCause() instanceof KubernetesClientException apiError)
+			|| apiError.getCode() != HttpURLConnection.HTTP_FORBIDDEN) {
+			throw exception;
+		}
+		log.warn("Could not fully install optional Gateway API upgrade protection. Continuing deployment. {} ({})",
+			exception.getMessage(), apiError.getMessage());
 	}
 
 	String gatewayApiBundleLocation(IngressToolConfig config) {

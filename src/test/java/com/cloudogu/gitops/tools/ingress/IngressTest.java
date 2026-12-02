@@ -37,6 +37,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import ch.qos.logback.classic.Level;
+import com.cloudogu.gitops.testhelper.TestLogger;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -406,7 +408,7 @@ class IngressTest {
 		config.getFeatures().getArgocd().setOperator(true);
 		Path bundle = Files.writeString(tempDir.resolve("gateway.yaml"), crdManifest("gateways") + "---\n" + crdManifest("httproutes"));
 		Ingress ingress = bootstrapIngress();
-		doReturn(bundle.toUri().toString()).when(ingress).gatewayApiBundleLocation(any());
+		doReturn(bundle.toString()).when(ingress).gatewayApiBundleLocation(any());
 		expectList(List.of(crd(plural, GROUP, version)));
 		boolean existingGateway = plural.equals("gateways");
 		if (existingGateway) {
@@ -559,12 +561,85 @@ class IngressTest {
 			"POST " + CRDS, "GET " + GATEWAYS);
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void bootstrapsCrdsAfterForbiddenAdmissionGet(boolean binding) throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		TestLogger logger = new TestLogger(Ingress.class);
+		expectList(List.of());
+		List<String> expected = new ArrayList<>(List.of("GET " + CRDS, "GET " + POLICY_PATH));
+		if (binding) {
+			expectMissing(POLICY_PATH);
+			expected.add("GET " + BINDING_PATH);
+		}
+		server.expect().get().withPath(binding ? BINDING_PATH : POLICY_PATH)
+			.andReturn(403, status(403, "Forbidden")).once();
+		expectNewCrd("gateways");
+		expected.addAll(List.of("GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS));
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+
+		// Then
+		assertRequests(expected.toArray(String[]::new));
+		assertAdmissionWarning(logger, "get", binding);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void continuesAfterForbiddenAdmissionCreate(boolean binding) throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		TestLogger logger = new TestLogger(Ingress.class);
+		expectList(List.of());
+		expectAdmissionState(false, false);
+		expectNewCrd("gateways");
+		List<String> expected = new ArrayList<>(List.of("GET " + CRDS, "GET " + POLICY_PATH, "GET " + BINDING_PATH,
+			"GET " + GATEWAYS, "POST " + CRDS, "GET " + GATEWAYS, "POST " + POLICIES));
+		if (binding) {
+			expectAdmissionCreate(POLICIES, POLICY, 201);
+			expected.add("POST " + BINDINGS);
+		}
+		server.expect().post().withPath(binding ? BINDINGS : POLICIES).andReturn(403, status(403, "Forbidden")).once();
+
+		// When
+		ingress.bootstrapCrds(new ContextBuilder(config).build());
+
+		// Then
+		assertRequests(expected.toArray(String[]::new));
+		assertAdmissionWarning(logger, "create", binding);
+	}
+
+	private static void assertAdmissionWarning(TestLogger logger, String operation, boolean binding) {
+		String kind = binding ? "ValidatingAdmissionPolicyBinding" : "ValidatingAdmissionPolicy";
+		assertThat(logger.getLogs().search("Continuing deployment", Level.WARN)).singleElement()
+			.satisfies(event -> assertThat(event.getFormattedMessage())
+				.contains("Forbidden", operation + " " + kind + " " + POLICY_NAME));
+	}
+
 	@Test
 	void stopsBeforeCreatingCrdsWhenTheAdmissionLookupFails() throws Exception {
 		// Given
 		Ingress ingress = airgapBootstrap(bundle());
 		expectList(List.of());
-		server.expect().get().withPath(POLICY_PATH).andReturn(403, status(403, "Forbidden")).once();
+		server.expect().get().withPath(POLICY_PATH).andReturn(401, status(401, "Unauthorized")).once();
+
+		DeploymentContext context = new ContextBuilder(config).build();
+
+		// When / Then
+		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining(POLICY_NAME);
+		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "", "null"})
+	void rejectsAnIncompleteAdmissionLookupInsteadOfTreatingItAsAbsent(String response) throws Exception {
+		// Given
+		Ingress ingress = airgapBootstrap(bundle());
+		expectList(List.of());
+		server.expect().get().withPath(POLICY_PATH).andReturn(200, response).once();
 
 		DeploymentContext context = new ContextBuilder(config).build();
 
@@ -575,28 +650,13 @@ class IngressTest {
 	}
 
 	@Test
-	void rejectsAnIncompleteAdmissionLookupInsteadOfTreatingItAsAbsent() throws Exception {
-		// Given
-		Ingress ingress = airgapBootstrap(bundle());
-		expectList(List.of());
-		server.expect().get().withPath(POLICY_PATH).andReturn(200, "{}").once();
-
-		DeploymentContext context = new ContextBuilder(config).build();
-
-		// When / Then
-		assertThatThrownBy(() -> ingress.bootstrapCrds(context))
-			.isInstanceOf(IllegalStateException.class).hasMessageContaining("Incomplete GET response");
-		assertRequests("GET " + CRDS, "GET " + POLICY_PATH);
-	}
-
-	@Test
 	void stopsOnAdmissionCreateErrorWithoutCreatingTheBinding() throws Exception {
 		// Given
 		Ingress ingress = airgapBootstrap(bundle());
 		expectList(List.of());
 		expectAdmissionState(false, false);
 		expectNewCrd("gateways");
-		server.expect().post().withPath(POLICIES).andReturn(403, status(403, "Forbidden")).once();
+		server.expect().post().withPath(POLICIES).andReturn(422, status(422, "Invalid")).once();
 
 		DeploymentContext context = new ContextBuilder(config).build();
 
