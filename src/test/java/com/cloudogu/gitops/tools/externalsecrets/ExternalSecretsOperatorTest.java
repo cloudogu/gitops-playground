@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -158,6 +160,25 @@ class ExternalSecretsOperatorTest {
 			.contains("kind: CustomResourceDefinition")
 			.doesNotContain("kind: ClusterRole")
 			.doesNotContain("kind: ValidatingWebhookConfiguration");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n"})
+	void failsBootstrapWhenRenderedChartContainsNoCrds(String renderedManifests) throws GitAPIException {
+		// Given
+		config.getApplication().setSkipCrds(false);
+		when(helmClient.template(eq("external-secrets"), eq("external-secrets/external-secrets"), any()))
+			.thenReturn(renderedManifests);
+		ExternalSecretsOperator operator = createExternalSecretsOperator();
+		DeploymentContext context = new ContextBuilder(config).build();
+
+		// When / Then
+		assertThatThrownBy(() -> operator.bootstrapCrds(context))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("No CRDs found")
+			.hasMessageContaining("external-secrets");
+		verify(helmClient).template(eq("external-secrets"), eq("external-secrets/external-secrets"), any());
+		verifyNoInteractions(k8sClient);
 	}
 
 	@Test

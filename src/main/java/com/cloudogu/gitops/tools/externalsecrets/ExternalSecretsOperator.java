@@ -136,14 +136,15 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		}
 
 		String renderedManifests = renderHelmManifests(config, context, true);
-		writeFilteredManifest(
+		Path resourceFile = writeFilteredManifest(
 			renderedManifests,
 			CRD_KINDS,
 			"external-secrets CRDs before tool deployment"
-		).ifPresent(resourceFile -> {
-			log.debug("Bootstrapping external-secrets CRDs before tool deployment from path {}", resourceFile);
-			k8sClient.createMissingCrdsAndWait(resourceFile.toString());
-		});
+		).orElseThrow(() -> new IllegalStateException(
+			"No CRDs found in rendered external-secrets Helm chart '%s'".formatted(config.helm().chart())
+		));
+		log.debug("Bootstrapping external-secrets CRDs before tool deployment from path {}", resourceFile);
+		k8sClient.createMissingCrdsAndWait(resourceFile.toString());
 	}
 
 	/**
