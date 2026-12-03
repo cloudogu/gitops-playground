@@ -82,6 +82,7 @@ public class K8sClient {
 	private static final String DOCKER_CONFIG_JSON_KEY = ".dockerconfigjson";
 	private static final String NOT_FOUND_IN_NAMESPACE = " not found in namespace ";
 	private static final String APPLIED_PREFIX = "Applied ";
+	private static final int MAX_CRD_NAME_LENGTH = 253;
 	private static final Pattern CRD_NAME_LABEL = Pattern.compile(
 		"[a-z0-9](?:[-a-z0-9]*[a-z0-9])?"
 	);
@@ -837,11 +838,20 @@ public class K8sClient {
 
 	private static void validateCrdName(CustomResourceDefinition definition, String source) {
 		String name = definition.getMetadata() == null ? null : definition.getMetadata().getName();
-		if (name == null || name.length() > 253 || !isValidCrdName(name)) {
+		if (name == null || name.length() > MAX_CRD_NAME_LENGTH || !isValidCrdName(name)) {
 			throw new IllegalArgumentException("Invalid CRD name '%s' in %s".formatted(name, source));
 		}
 
-		CustomResourceDefinitionSpec spec = definition.getSpec();
+		String expectedName = getExpectedCrdName(definition.getSpec(), name, source);
+		if (!name.equals(expectedName)) {
+			throw new IllegalArgumentException(
+				"Invalid CRD name '%s' in %s: expected '%s' from spec.names.plural and spec.group"
+					.formatted(name, source, expectedName)
+			);
+		}
+	}
+
+	private static String getExpectedCrdName(CustomResourceDefinitionSpec spec, String name, String source) {
 		String plural = spec == null || spec.getNames() == null ? null : spec.getNames().getPlural();
 		String group = spec == null ? null : spec.getGroup();
 		if (plural == null || plural.isBlank() || group == null || group.isBlank()) {
@@ -850,13 +860,7 @@ public class K8sClient {
 			);
 		}
 
-		String expectedName = "%s.%s".formatted(plural, group);
-		if (!name.equals(expectedName)) {
-			throw new IllegalArgumentException(
-				"Invalid CRD name '%s' in %s: expected '%s' from spec.names.plural and spec.group"
-					.formatted(name, source, expectedName)
-			);
-		}
+		return "%s.%s".formatted(plural, group);
 	}
 
 	private static boolean isValidCrdName(String name) {
@@ -1058,7 +1062,7 @@ public class K8sClient {
 		resourceClient.resource(resource).createOr(NonDeletingOperation::update);
 	}
 
-	private List<File> listYamlFiles(File directory) throws IOException {
+	private static List<File> listYamlFiles(File directory) throws IOException {
 		try (Stream<Path> paths = Files.walk(directory.toPath())) {
 			return paths.filter(Files::isRegularFile)
 						.map(Path::toFile)

@@ -1257,10 +1257,12 @@ class K8sClientTest {
 			  .once();
 		expectMissingCrd(WIDGET_CRD_PATH);
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalStateException exception = assertThrows(
 			IllegalStateException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception).hasMessageContaining(WIDGET_CRD).hasMessageContaining("not found after CREATE");
 		assertThat(exception.getCause()).isInstanceOfSatisfying(
@@ -1281,10 +1283,12 @@ class K8sClientTest {
 		Path yamlFile = Files.writeString(tempDir.resolve("widgets.yaml"), crdManifest(WIDGET_CRD));
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(code, errorStatus(code, reason)).once();
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalStateException exception = assertThrows(
 			IllegalStateException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertCrdApiError(exception, "check whether it exists", code, reason);
 		assertThat(server.getRequestCount()).isEqualTo(1);
@@ -1300,10 +1304,12 @@ class K8sClientTest {
 		expectMissingCrd(WIDGET_CRD_PATH);
 		server.expect().post().withPath(CRD_COLLECTION).andReturn(code, errorStatus(code, reason)).once();
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalStateException exception = assertThrows(
 			IllegalStateException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertCrdApiError(exception, "create CRD", code, reason);
 		assertThat(server.getRequestCount()).isEqualTo(2);
@@ -1319,10 +1325,12 @@ class K8sClientTest {
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, crdResponse(WIDGET_CRD, "False")).once();
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(403, errorStatus(403, "Forbidden")).once();
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalStateException exception = assertThrows(
 			IllegalStateException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertCrdApiError(exception, "check Established=True", 403, "Forbidden");
 		assertThat(server.getRequestCount()).isEqualTo(2);
@@ -1336,10 +1344,12 @@ class K8sClientTest {
 		Path yamlFile = Files.writeString(tempDir.resolve("widgets.yaml"), crdManifest(WIDGET_CRD));
 		server.expect().get().withPath(WIDGET_CRD_PATH).andReturn(200, crdResponse(WIDGET_CRD, "False")).times(4);
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalStateException exception = assertThrows(
 			IllegalStateException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception).hasMessage("CRD widgets.example.com did not become Established after 3 checks");
 		assertThat(server.getRequestCount()).isEqualTo(4);
@@ -1359,10 +1369,12 @@ class K8sClientTest {
 			String.join("---\n", ADMISSION_POLICY, betaCrd)
 		);
 
+		String yamlLocation = tempDir.toString();
+
 		// When / Then
 		IllegalArgumentException exception = assertThrows(
 			IllegalArgumentException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(tempDir.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception)
 			.hasMessageContaining(invalidFile.toString())
@@ -1376,10 +1388,12 @@ class K8sClientTest {
 		// Given
 		Path yamlFile = Files.writeString(tempDir.resolve("bundle.yaml"), bundle);
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalArgumentException exception = assertThrows(
 			IllegalArgumentException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception).hasMessageContaining("No CRDs found").hasMessageContaining(yamlFile.toString());
 		assertThat(server.getRequestCount()).isZero();
@@ -1394,10 +1408,12 @@ class K8sClientTest {
 			crdManifest(WIDGET_CRD) + "---\n" + crdManifest("'" + name + "'")
 		);
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalArgumentException exception = assertThrows(
 			IllegalArgumentException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception).hasMessageContaining("Invalid CRD name").hasMessageContaining(yamlFile.toString());
 		assertThat(server.getRequestCount()).isZero();
@@ -1436,10 +1452,12 @@ class K8sClientTest {
 			crdManifest(WIDGET_CRD) + "---\n" + mismatchedCrd
 		);
 
+		String yamlLocation = yamlFile.toString();
+
 		// When / Then
 		IllegalArgumentException exception = assertThrows(
 			IllegalArgumentException.class,
-			() -> k8sApiClient.createMissingCrdsAndWait(yamlFile.toString())
+			() -> k8sApiClient.createMissingCrdsAndWait(yamlLocation)
 		);
 		assertThat(exception)
 			.hasMessageContaining("Invalid CRD name '" + name + "'")
