@@ -47,25 +47,28 @@ public class ExternalSecretsOperatorToolConfigMapper implements ToolConfigMapper
 		Config.SecretsSchema.ESOSchema externalSecrets,
 		List<ManagedExternalSecretConfig> managedSecrets) {
 		Config.SecretsSchema.ESOSchema.ExternalVaultSchema vault = externalSecrets.getVault();
-		Config.SecretsSchema.ESOSchema.CaProviderSchema caProvider = vault == null ? null : vault.getCaProvider();
-		Config.SecretsSchema.ESOSchema.VaultAuthSchema auth = vault == null ? null : vault.getAuth();
 		List<String> targetNamespaces = managedSecrets.stream()
-													  .map(ManagedExternalSecretConfig::namespace)
-													  .distinct()
-													  .toList();
+			.map(ManagedExternalSecretConfig::namespace)
+			.distinct()
+			.toList();
 
-		return ExternalVaultConfig.builder()
-								  .storeName(vault == null ? null : vault.getStoreName())
-								  .server(vault == null ? null : vault.getServer())
-								  .namespace(vault == null ? null : vault.getNamespace())
-								  .path(vault == null ? null : vault.getPath())
-								  .version(vault == null ? null : vault.getVersion())
-								  .caProvider(caProvider == null ? null : new ExternalVaultConfig.CaProvider(
-									  caProvider.getType(), caProvider.getName(), caProvider.getKey()
-								  ))
-								  .auth(vaultAuth(auth))
-								  .targetNamespaces(targetNamespaces)
-								  .build();
+		var builder = ExternalVaultConfig.builder().targetNamespaces(targetNamespaces);
+		if (vault == null) {
+			return builder.build();
+		}
+
+		Config.SecretsSchema.ESOSchema.CaProviderSchema caProvider = vault.getCaProvider();
+		return builder
+			.storeName(vault.getStoreName())
+			.server(vault.getServer())
+			.namespace(vault.getNamespace())
+			.path(vault.getPath())
+			.version(vault.getVersion())
+			.caProvider(caProvider == null ? null : new ExternalVaultConfig.CaProvider(
+				caProvider.getType(), caProvider.getName(), caProvider.getKey()
+			))
+			.auth(vaultAuth(vault.getAuth()))
+			.build();
 	}
 
 	private static ExternalVaultConfig.VaultAuth vaultAuth(Config.SecretsSchema.ESOSchema.VaultAuthSchema auth) {
@@ -183,7 +186,7 @@ public class ExternalSecretsOperatorToolConfigMapper implements ToolConfigMapper
 			Config.SecretsSchema.ESOSchema.KubernetesServiceAccountRefSchema account =
 				kubernetes.getServiceAccountRef();
 			requireText(account == null ? null : account.getName(), authKey + ".kubernetes.serviceAccountRef.name");
-			if (account != null && account.getAudiences() != null) {
+			if (account.getAudiences() != null) {
 				for (String audience : account.getAudiences()) {
 					requireText(audience, authKey + ".kubernetes.serviceAccountRef.audiences[]");
 				}

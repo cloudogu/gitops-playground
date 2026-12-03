@@ -5,6 +5,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.fasterxml.jackson.annotation.JsonValue;
+import jakarta.inject.Singleton;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.ITypeConverter;
+import picocli.CommandLine.Mixin;
+import picocli.CommandLine.Option;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.BeanDescription;
 import tools.jackson.databind.MapperFeature;
@@ -15,14 +23,6 @@ import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.BeanPropertyWriter;
 import tools.jackson.databind.ser.ValueSerializerModifier;
 import tools.jackson.dataformat.yaml.YAMLMapper;
-import jakarta.inject.Singleton;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.ITypeConverter;
-import picocli.CommandLine.Mixin;
-import picocli.CommandLine.Option;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -585,7 +585,9 @@ public class Config {
 		@Option(names = {"--output-config-file"}, description = OUTPUT_CONFIG_FILE_DESCRIPTION, help = true)
 		private Boolean outputConfigFile = false;
 
-		@Option(names = {"-v", "--version"}, help = true, description = "Display version, build, and license information")
+		@Option(names = {"-v",
+		                 "--version"
+		}, help = true, description = "Display version, build, and license information")
 		private Boolean versionInfoRequested = false;
 
 		@Option(names = {"-h", "--help"}, usageHelp = true, description = "Display this help message")
@@ -990,6 +992,7 @@ public class Config {
 
 			@Getter
 			@Setter
+			@NoArgsConstructor
 			public static class VaultAuthSchema {
 				@JsonPropertyDescription(EXTERNAL_VAULT_TOKEN_SECRET_REF_DESCRIPTION)
 				private TokenSecretRefSchema tokenSecretRef;

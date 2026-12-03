@@ -185,12 +185,17 @@ public class GenerateJsonSchema {
 		r.put("desc", normalizedDescription.isEmpty() ? "-" : normalizedDescription);
 		rows.add(r);
 
+		collectListElementRows(field, key, rows);
+	}
+
+	private static void collectListElementRows(Field field, String key, List<Map<String, String>> rows) {
 		// List entries are documented separately because the list itself is empty in the default config.
-		if (List.class.isAssignableFrom(field.getType())
-			&& field.getGenericType() instanceof ParameterizedType parameterizedType
-			&& parameterizedType.getActualTypeArguments()[0] instanceof Class<?> elementType
-			&& isSchemaType(elementType)
-			&& !elementType.isEnum()) {
+		if (!List.class.isAssignableFrom(field.getType())
+			|| !(field.getGenericType() instanceof ParameterizedType parameterizedType)
+			|| !(parameterizedType.getActualTypeArguments()[0] instanceof Class<?> elementType)) {
+			return;
+		}
+		if (isSchemaType(elementType) && !elementType.isEnum()) {
 			rows.addAll(collectRows(newSchemaInstance(elementType), elementType, key + "[]"));
 		}
 	}

@@ -20,8 +20,6 @@ import com.cloudogu.gitops.tools.common.HelmChartConfig;
 import com.cloudogu.gitops.tools.jenkins.Jenkins;
 import com.cloudogu.gitops.tools.jenkins.JenkinsToolConfigMapper;
 import com.cloudogu.gitops.utils.FileSystemUtils;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -40,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -54,6 +54,7 @@ import java.util.function.Consumer;
 import static com.cloudogu.gitops.config.Config.ContentRepoType;
 import static com.cloudogu.gitops.config.Config.OverwriteMode;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -320,7 +321,8 @@ class ContentLoaderTest {
 			repo.setTarget("common/repo");
 		})));
 
-		createContent(config).preConfigInit(config);
+		ContentLoaderForTest content = createContent(config);
+		assertDoesNotThrow(() -> content.preConfigInit(config));
 	}
 
 	@Test
@@ -332,7 +334,8 @@ class ContentLoaderTest {
 			repo.setTarget("common/repo");
 		})));
 
-		createContent(config).preConfigInit(config);
+		ContentLoaderForTest content = createContent(config);
+		assertDoesNotThrow(() -> content.preConfigInit(config));
 	}
 
 	@Test
