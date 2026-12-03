@@ -161,7 +161,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 			renderedManifests,
 			OPERATOR_CLUSTER_SCOPED_KINDS,
 			"external-secrets cluster-scoped RBAC and webhook resources"
-		).ifPresent(resourceFile -> {
+		).ifPresent((Path resourceFile) -> {
 			log.debug("Applying external-secrets cluster-scoped RBAC and webhook resources from path {}", resourceFile);
 			k8sClient.applyYaml(resourceFile.toString());
 		});
