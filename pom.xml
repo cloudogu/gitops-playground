@@ -24,16 +24,13 @@
         <!--suppress
         UnresolvedMavenProperty -->
         <!-- git is provided by git-commit-id-maven-plugin -->
-        <versionName>
-            ${git.tags} (${git.commit.id.abbrev},
-            ${maven.build.timestamp})\n${project.licenses[0].comments}\n${project.licenses[0].name}\n${project.licenses[0].url}
-        </versionName>
+        <versionName>${git.tags} (${git.commit.id.abbrev}, ${maven.build.timestamp})\n${project.licenses[0].comments}\n${project.licenses[0].name}\n${project.licenses[0].url}</versionName>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
 
         <okhttpVersion>5.5.1</okhttpVersion>
         <retrofitVersion>3.0.0</retrofitVersion>
         <jsonschema.version>5.0.0</jsonschema.version>
-        <kubernetes.fabric8.java.version>7.9.0</kubernetes.fabric8.java.version>
+        <kubernetes.fabric8.java.version>8.0.0</kubernetes.fabric8.java.version>
         <wiremock.version>3.13.2</wiremock.version>
         <netty.version>4.2.20.Final</netty.version>
     </properties>
@@ -77,7 +74,7 @@
                 <scope>import</scope>
             </dependency>
             <!-- Source: https://mvnrepository.com/artifact/tools.jackson.core/jackson-databind -->
-            <!-- used for com.github.victools:jsonschema-generator -->
+            <!-- used for io-fabric8 and com.github.victools:jsonschema-generator -->
             <dependency>
                 <groupId>tools.jackson.core</groupId>
                 <artifactId>jackson-databind</artifactId>
@@ -85,7 +82,7 @@
                 <scope>compile</scope>
             </dependency>
             <!-- Source: https://mvnrepository.com/artifact/tools.jackson.core/jackson-core -->
-            <!-- used for com.github.victools:jsonschema-generator -->
+            <!-- used for io-fabric8 and com.github.victools:jsonschema-generator -->
             <dependency>
                 <groupId>tools.jackson.core</groupId>
                 <artifactId>jackson-core</artifactId>
@@ -93,7 +90,7 @@
                 <scope>compile</scope>
             </dependency>
             <!-- Source: https://mvnrepository.com/artifact/com.fasterxml.jackson.core/jackson-core -->
-            <!-- used for io-fabric8, gitlab4j and retrofit -->
+            <!-- used for gitlab4j and retrofit -->
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-core</artifactId>
@@ -102,7 +99,7 @@
             </dependency>
             <!-- Source:
             https://mvnrepository.com/artifact/com.fasterxml.jackson.core/jackson-databind -->
-            <!-- used for io-fabric8, gitlab4j and retrofit -->
+            <!-- used for gitlab4j and retrofit -->
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-databind</artifactId>
@@ -123,9 +120,9 @@
     <dependencies>
         <!-- Used by production YAML parsing. -->
         <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
-            <version>2.22.4</version>
+            <version>3.2.4</version>
         </dependency>
 
         <dependency>
@@ -172,7 +169,7 @@
             <artifactId>org.eclipse.jgit</artifactId>
             <!-- JGit is known to cause trouble with GraalVM. So when updating, keep calm and read
             the developers.md#JGit docs -->
-            <version>7.8.0.202609011348-r</version>
+            <version>7.8.1.202611041320-r</version>
         </dependency>
 
         <dependency>
@@ -321,7 +318,7 @@
         <dependency>
             <groupId>io.github.classgraph</groupId>
             <artifactId>classgraph</artifactId>
-            <version>6.0.1</version>
+            <version>6.0.2</version>
         </dependency>
 
         <!-- Fix NoClassDefFoundError: jakarta/xml/bind/annotation/XmlElement on modern JDKs -->
@@ -444,6 +441,22 @@
             <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.5.1</version>
+            </plugin>
+
+            <!-- Maven 3.10.1 skips Micronaut's jar lifecycle mapping. Bind packaging
+                 explicitly and retain default-shade to inherit the parent's transformers. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-shade</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>

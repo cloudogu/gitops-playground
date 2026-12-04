@@ -752,6 +752,69 @@
                     "auth" : {
                       "type" : [ "object", "null" ],
                       "properties" : {
+                        "appRole" : {
+                          "type" : [ "object", "null" ],
+                          "properties" : {
+                            "path" : {
+                              "type" : [ "string", "null" ],
+                              "description" : "Mount path of the AppRole authentication method in Vault"
+                            },
+                            "roleId" : {
+                              "type" : [ "string", "null" ],
+                              "description" : "Vault AppRole RoleID (not a secret)"
+                            },
+                            "secretRef" : {
+                              "type" : [ "object", "null" ],
+                              "properties" : {
+                                "key" : {
+                                  "type" : [ "string", "null" ],
+                                  "description" : "Key in the Kubernetes Secret containing the AppRole SecretID"
+                                },
+                                "name" : {
+                                  "type" : [ "string", "null" ],
+                                  "description" : "Name of the Kubernetes Secret containing the AppRole SecretID"
+                                }
+                              },
+                              "additionalProperties" : false,
+                              "description" : "Reference to an existing Kubernetes Secret containing the AppRole SecretID in each target namespace"
+                            }
+                          },
+                          "additionalProperties" : false,
+                          "description" : "AppRole authentication for external Vault"
+                        },
+                        "kubernetes" : {
+                          "type" : [ "object", "null" ],
+                          "properties" : {
+                            "mountPath" : {
+                              "type" : [ "string", "null" ],
+                              "description" : "Mount path of the Kubernetes authentication method in Vault"
+                            },
+                            "role" : {
+                              "type" : [ "string", "null" ],
+                              "description" : "Vault Kubernetes authentication role"
+                            },
+                            "serviceAccountRef" : {
+                              "type" : [ "object", "null" ],
+                              "properties" : {
+                                "audiences" : {
+                                  "description" : "Optional audiences for the requested ServiceAccount token; they must match the Vault role configuration",
+                                  "type" : [ "array", "null" ],
+                                  "items" : {
+                                    "type" : "string"
+                                  }
+                                },
+                                "name" : {
+                                  "type" : [ "string", "null" ],
+                                  "description" : "ServiceAccount name used by ESO to request an authentication token"
+                                }
+                              },
+                              "additionalProperties" : false,
+                              "description" : "Reference to an existing ServiceAccount in each target namespace"
+                            }
+                          },
+                          "additionalProperties" : false,
+                          "description" : "Kubernetes ServiceAccount authentication for external Vault"
+                        },
                         "tokenSecretRef" : {
                           "type" : [ "object", "null" ],
                           "properties" : {
@@ -769,7 +832,7 @@
                         }
                       },
                       "additionalProperties" : false,
-                      "description" : "Authentication settings used by the external secrets operator to access the external Vault"
+                      "description" : "Exactly one of tokenSecretRef, appRole, or kubernetes must be configured when external Vault secrets are used"
                     },
                     "caProvider" : {
                       "type" : [ "object", "null" ],
@@ -789,6 +852,10 @@
                       },
                       "additionalProperties" : false,
                       "description" : "Optional reference to an existing ConfigMap or Secret containing the PEM CA certificate for an external Vault; the reference must exist in each target namespace"
+                    },
+                    "namespace" : {
+                      "type" : [ "string", "null" ],
+                      "description" : "Optional Vault Enterprise namespace used to access secrets and, by default, authenticate; leave empty if namespaces are not used"
                     },
                     "path" : {
                       "type" : [ "string", "null" ],
@@ -973,6 +1040,10 @@
               "type" : [ "string", "null" ],
               "description" : "Password for SCM Manager authentication"
             },
+            "technicalUsername" : {
+              "type" : [ "string", "null" ],
+              "description" : "Username of an existing technical GitLab user that receives write access to repositories provisioned by GOP"
+            },
             "url" : {
               "type" : [ "string", "null" ],
               "description" : "URL for external Gitlab"
@@ -1117,10 +1188,6 @@
               "$ref" : "#/$defs/Credentials-nullable",
               "description" : "Credentials for authentication. They can reference a Kubernetes Secret via secretName and secretNamespace; usernameKey and passwordKey select the Secret data keys."
             },
-            "gitOpsUsername" : {
-              "type" : [ "string", "null" ],
-              "description" : "Username for the Gitops User"
-            },
             "internal" : {
               "type" : [ "boolean", "null" ],
               "description" : "True if Gitlab is running in the same K8s cluster. For now we only support access by external URL"
@@ -1132,6 +1199,10 @@
             "password" : {
               "type" : [ "string", "null" ],
               "description" : "PAT Token for the account. Needs read/write repo permissions. See docs for mor information"
+            },
+            "technicalUsername" : {
+              "type" : [ "string", "null" ],
+              "description" : "Username of an existing technical GitLab user that receives write access to repositories provisioned by GOP"
             },
             "url" : {
               "type" : [ "string", "null" ],
@@ -1152,9 +1223,9 @@
               "$ref" : "#/$defs/Credentials-nullable",
               "description" : "Credentials for authentication. They can reference a Kubernetes Secret via secretName and secretNamespace; usernameKey and passwordKey select the Secret data keys."
             },
-            "gitOpsUsername" : {
+            "gopManagedTechnicalUsername" : {
               "type" : [ "string", "null" ],
-              "description" : "Username for the Gitops User"
+              "description" : "Username of the GOP-managed technical SCM-Manager user"
             },
             "helm" : {
               "$ref" : "#/$defs/HelmConfigWithValues-nullable",
@@ -1179,6 +1250,17 @@
             "skipRestart" : {
               "type" : [ "boolean", "null" ],
               "description" : "Skips restarting SCM-Manager after plugin installation. Use with caution! If the plugins are not installed up front, the installation will likely fail. The intended use case for this is after the first installation, for config changes only. Do not use on first installation or upgrades.'"
+            },
+            "technicalUser" : {
+              "type" : [ "object", "null" ],
+              "properties" : {
+                "password" : {
+                  "type" : [ "string", "null" ],
+                  "description" : "Optional password for the GOP-managed technical SCM-Manager user in internal deployments"
+                }
+              },
+              "additionalProperties" : false,
+              "description" : "Optional password for the GOP-managed technical user of an internal SCM-Manager. External SCM-Manager deployments reuse the configured SCM credentials for Jenkins"
             },
             "url" : {
               "type" : [ "string", "null" ],

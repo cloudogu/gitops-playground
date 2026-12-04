@@ -5,14 +5,6 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.fasterxml.jackson.annotation.JsonValue;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.BeanDescription;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationConfig;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
-import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import jakarta.inject.Singleton;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,9 +13,17 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationConfig;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -101,12 +101,25 @@ import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_SECRET_NAME_DE
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_SECRET_REFRESH_INTERVAL_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_SECRET_REMOTE_KEY_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_SECRET_RESOURCES_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_PATH_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_ROLE_ID_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_SECRET_KEY_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_SECRET_NAME_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_APP_ROLE_SECRET_REF_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_AUTH_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_CA_PROVIDER_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_CA_PROVIDER_KEY_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_CA_PROVIDER_NAME_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_CA_PROVIDER_TYPE_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_AUDIENCES_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_AUTH_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_MOUNT_PATH_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_ROLE_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_SERVICE_ACCOUNT_NAME_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_KUBERNETES_SERVICE_ACCOUNT_REF_DESCRIPTION;
+import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_NAMESPACE_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_PATH_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_SERVER_DESCRIPTION;
 import static com.cloudogu.gitops.config.ConfigConstants.EXTERNAL_VAULT_STORE_NAME_DESCRIPTION;
@@ -224,7 +237,7 @@ public class Config {
 	public static final int DEFAULT_REGISTRY_PORT = 30000;
 	private static final int GENERATED_PASSWORD_LENGTH = 12;
 
-	private static final ObjectMapper objectMapper = new ObjectMapper();
+	private static final ObjectMapper objectMapper = JsonMapper.builder().disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
 
 	@JsonPropertyDescription(REGISTRY_DESCRIPTION)
 	@Mixin
@@ -540,7 +553,7 @@ public class Config {
 			helm.setChart("jenkins");
 			helm.setRepoURL("https://charts.jenkins.io");
 			// renovate: depName=jenkins registryUrl=https://charts.jenkins.io
-			helm.setVersion("5.9.68");
+			helm.setVersion("5.13.3");
 		}
 	}
 
@@ -572,7 +585,9 @@ public class Config {
 		@Option(names = {"--output-config-file"}, description = OUTPUT_CONFIG_FILE_DESCRIPTION, help = true)
 		private Boolean outputConfigFile = false;
 
-		@Option(names = {"-v", "--version"}, help = true, description = "Display version and license info")
+		@Option(names = {"-v",
+		                 "--version"
+		}, help = true, description = "Display version, build, and license information")
 		private Boolean versionInfoRequested = false;
 
 		@Option(names = {"-h", "--help"}, usageHelp = true, description = "Display this help message")
@@ -868,7 +883,7 @@ public class Config {
 			helm.setChart("kube-prometheus-stack");
 			helm.setRepoURL("https://prometheus-community.github.io/helm-charts");
 			// renovate: depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
-			helm.setVersion("92.14.1");
+			helm.setVersion("93.4.1");
 			helm.setValues(new HashMap<>());
 		}
 
@@ -946,6 +961,9 @@ public class Config {
 				@JsonPropertyDescription(EXTERNAL_VAULT_SERVER_DESCRIPTION)
 				private String server = "";
 
+				@JsonPropertyDescription(EXTERNAL_VAULT_NAMESPACE_DESCRIPTION)
+				private String namespace = "";
+
 				@JsonPropertyDescription(EXTERNAL_VAULT_PATH_DESCRIPTION)
 				private String path = "secret";
 
@@ -974,9 +992,62 @@ public class Config {
 
 			@Getter
 			@Setter
+			@NoArgsConstructor
 			public static class VaultAuthSchema {
 				@JsonPropertyDescription(EXTERNAL_VAULT_TOKEN_SECRET_REF_DESCRIPTION)
-				private TokenSecretRefSchema tokenSecretRef = new TokenSecretRefSchema();
+				private TokenSecretRefSchema tokenSecretRef;
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_DESCRIPTION)
+				private AppRoleSchema appRole;
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_AUTH_DESCRIPTION)
+				private KubernetesAuthSchema kubernetes;
+			}
+
+			@Getter
+			@Setter
+			public static class AppRoleSchema {
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_PATH_DESCRIPTION)
+				private String path = "approle";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_ROLE_ID_DESCRIPTION)
+				private String roleId = "";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_SECRET_REF_DESCRIPTION)
+				private AppRoleSecretRefSchema secretRef = new AppRoleSecretRefSchema();
+			}
+
+			@Getter
+			@Setter
+			public static class AppRoleSecretRefSchema {
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_SECRET_NAME_DESCRIPTION)
+				private String name = "";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_APP_ROLE_SECRET_KEY_DESCRIPTION)
+				private String key = "";
+			}
+
+			@Getter
+			@Setter
+			public static class KubernetesAuthSchema {
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_MOUNT_PATH_DESCRIPTION)
+				private String mountPath = "kubernetes";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_ROLE_DESCRIPTION)
+				private String role = "";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_SERVICE_ACCOUNT_REF_DESCRIPTION)
+				private KubernetesServiceAccountRefSchema serviceAccountRef = new KubernetesServiceAccountRefSchema();
+			}
+
+			@Getter
+			@Setter
+			public static class KubernetesServiceAccountRefSchema {
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_SERVICE_ACCOUNT_NAME_DESCRIPTION)
+				private String name = "";
+
+				@JsonPropertyDescription(EXTERNAL_VAULT_KUBERNETES_AUDIENCES_DESCRIPTION)
+				private List<String> audiences = new ArrayList<>();
 			}
 
 			@Getter
@@ -1120,7 +1191,7 @@ public class Config {
 			helm.setChart("traefik");
 			helm.setRepoURL("https://traefik.github.io/charts");
 			// renovate: depName=traefik registryUrl=https://traefik.github.io/charts
-			helm.setVersion("42.3.0");
+			helm.setVersion("42.4.1");
 		}
 
 		@Getter
@@ -1239,30 +1310,27 @@ public class Config {
 	}
 
 	public String toYaml(boolean includeInternals) {
-		try {
-			return createYamlMapper(includeInternals).writeValueAsString(this);
-		} catch (IOException e) {
-			throw new UncheckedIOException("Failed to write Config as YAML string", e);
-		}
+		return createYamlMapper(includeInternals).writeValueAsString(this);
 	}
 
 	private static YAMLMapper createYamlMapper(boolean includeInternals) {
 		if (!includeInternals) {
-			YAMLMapper mapper = new YAMLMapper();
-			mapper.registerModule(new SimpleModule().setSerializerModifier(new BeanSerializerModifier() {
-				@Override
-				public List<BeanPropertyWriter> changeProperties(
-					SerializationConfig serializationConfig,
-					BeanDescription beanDesc,
-					List<BeanPropertyWriter> beanProperties) {
-					return beanProperties.stream()
-										 .filter(writer -> writer.getAnnotation(JsonPropertyDescription.class) != null)
-										 .toList();
-				}
-			}));
-			return mapper;
+			return YAMLMapper.builder()
+							 .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+							 .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
+								 @Override
+								 public List<BeanPropertyWriter> changeProperties(
+									 SerializationConfig serializationConfig,
+									 BeanDescription.Supplier beanDesc,
+									 List<BeanPropertyWriter> beanProperties) {
+									 return beanProperties.stream()
+														  .filter(writer -> writer.getAnnotation(JsonPropertyDescription.class) != null)
+														  .toList();
+								 }
+							 }))
+							 .build();
 		} else {
-			return new YAMLMapper();
+			return YAMLMapper.builder().disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
 		}
 	}
 }

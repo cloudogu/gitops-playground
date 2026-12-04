@@ -14,9 +14,6 @@ import com.cloudogu.gitops.utils.ClusterResourcesCopyFilter;
 import com.cloudogu.gitops.utils.FileSystemUtils;
 import com.cloudogu.gitops.utils.MapUtils;
 import com.cloudogu.gitops.utils.TemplatingEngine;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import freemarker.template.Configuration;
 import freemarker.template.DefaultObjectWrapperBuilder;
 import io.micronaut.core.annotation.Order;
@@ -24,6 +21,9 @@ import jakarta.inject.Singleton;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Singleton
@@ -53,6 +54,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		"argocd/cluster-resources/apps/external-secrets/templates/external-vault-resources.ftl.yaml";
 	private static final String EXTERNAL_VAULT_RESOURCES_PATH =
 		"apps/external-secrets/misc/external-vault-resources.yaml";
+	private static final String NAMESPACE_KEY = "namespace";
 
 	private static final Set<String> CRD_KINDS = Set.of("CustomResourceDefinition");
 
@@ -60,7 +62,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 	private static final Set<String> OPERATOR_CLUSTER_SCOPED_KINDS = Set.of(
 		"ClusterRole", "ClusterRoleBinding", "ValidatingWebhookConfiguration", "MutatingWebhookConfiguration"
 	);
-	private static final ObjectMapper YAML_MAPPER = new ObjectMapper(new YAMLFactory());
+	private static final YAMLMapper YAML_MAPPER = YAMLMapper.builder().build();
 	private static final TypeReference<Map<String, Object>> YAML_MAP_TYPE = new TypeReference<>() {
 	};
 
@@ -135,17 +137,20 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		}
 
 		String renderedManifests = renderHelmManifests(config, context, true);
-		applyRenderedResources(
+		Path resourceFile = writeFilteredManifest(
 			renderedManifests,
 			CRD_KINDS,
-			"external-secrets CRDs before tool deployment",
-			true
-		);
+			"external-secrets CRDs before tool deployment"
+		).orElseThrow(() -> new IllegalStateException(
+			"No CRDs found in rendered external-secrets Helm chart '%s'".formatted(config.helm().chart())
+		));
+		log.debug("Bootstrapping external-secrets CRDs before tool deployment from path {}", resourceFile);
+		k8sClient.createMissingCrdsAndWait(resourceFile.toString());
 	}
 
 	/**
 	 * Applies cluster-scoped resources that a namespaced Argo CD cluster registration cannot manage.
-	 * CRDs are installed separately during the application bootstrap before Argo CD starts.
+	 * CRDs are created or reused during the application bootstrap before Argo CD starts.
 	 */
 	private void applyClusterScopedResources() {
 		if (!toolConfig().operator()) {
@@ -153,12 +158,14 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		}
 
 		String renderedManifests = renderHelmManifests(toolConfig(), context, false);
-		applyRenderedResources(
+		writeFilteredManifest(
 			renderedManifests,
 			OPERATOR_CLUSTER_SCOPED_KINDS,
-			"external-secrets cluster-scoped RBAC and webhook resources",
-			false
-		);
+			"external-secrets cluster-scoped RBAC and webhook resources"
+		).ifPresent((Path resourceFile) -> {
+			log.debug("Applying external-secrets cluster-scoped RBAC and webhook resources from path {}", resourceFile);
+			k8sClient.applyYaml(resourceFile.toString());
+		});
 	}
 
 	private String renderHelmManifests(
@@ -182,7 +189,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		String chartOrPath;
 		Map<String, Object> helmArguments = new HashMap<>();
 		helmArguments.put("values", valuesPath.toString());
-		helmArguments.put("namespace", config.namespace());
+		helmArguments.put(NAMESPACE_KEY, config.namespace());
 
 		if (deploymentContext.isAirgapped()) {
 			chartOrPath = Path.of(config.helm().localHelmChartFolder(), config.helm().chart()).toString();
@@ -195,14 +202,13 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		return helmClient.template(RELEASE_NAME, chartOrPath, helmArguments);
 	}
 
-	private void applyRenderedResources(
+	private Optional<Path> writeFilteredManifest(
 		String renderedManifests,
 		Set<String> resourceKinds,
-		String description,
-		boolean waitForCrds) {
+		String description) {
 		String filteredYaml = filterResources(renderedManifests, resourceKinds);
 		if (filteredYaml.isBlank()) {
-			return;
+			return Optional.empty();
 		}
 
 		Path resourceFile = fileSystemUtils.createTempFile();
@@ -215,12 +221,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 			);
 		}
 
-		log.debug("Applying {} from path {}", description, resourceFile);
-		if (waitForCrds) {
-			k8sClient.applyYamlAndWaitForCrds(resourceFile.toString());
-		} else {
-			k8sClient.applyYaml(resourceFile.toString());
-		}
+		return Optional.of(resourceFile);
 	}
 
 	private static String filterResources(String multiDocYaml, Set<String> resourceKinds) {
@@ -241,7 +242,7 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 			Map<String, Object> parsed = YAML_MAPPER.readValue(yamlDocument, YAML_MAP_TYPE);
 			Object kind = parsed == null ? null : parsed.get("kind");
 			return kind == null ? "" : kind.toString();
-		} catch (IOException exception) {
+		} catch (JacksonException exception) {
 			log.error("Failed to determine Kubernetes resource kind", exception);
 			return "";
 		}
@@ -266,12 +267,40 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 		try {
 			String networkPolicyYaml = new TemplatingEngine().template(
 				new File(NETWORK_POLICY_TEMPLATE),
-				Map.of("namespace", namespace)
+				Map.of(NAMESPACE_KEY, namespace)
 			);
 			clusterResourcesRepo.writeFile(NETWORK_POLICY_PATH, networkPolicyYaml);
 		} catch (Exception e) {
 			throw new RuntimeException("Failed to generate external-secrets NetworkPolicy", e);
 		}
+	}
+
+	private static Map<String, Object> vaultAuthTemplateData(ExternalVaultConfig.VaultAuth auth) {
+		return switch (auth) {
+			case ExternalVaultConfig.TokenSecretRef(var name, var key) -> Map.of(
+				"tokenSecretRef", Map.of("name", name, "key", key)
+			);
+			case ExternalVaultConfig.AppRole(var path, var roleId, var secretRef) -> Map.of(
+				"appRole", Map.of(
+					"path", path,
+					"roleId", roleId,
+					"secretRef", Map.of("name", secretRef.name(), "key", secretRef.key())
+				)
+			);
+			case ExternalVaultConfig.KubernetesAuth(var mountPath, var role, var serviceAccountRef) -> {
+				Map<String, Object> account = new HashMap<>(Map.of("name", serviceAccountRef.name()));
+				if (!serviceAccountRef.audiences().isEmpty()) {
+					account.put("audiences", serviceAccountRef.audiences());
+				}
+				yield Map.of(
+					"kubernetes", Map.of(
+						"mountPath", mountPath,
+						"role", role,
+						"serviceAccountRef", account
+					)
+				);
+			}
+		};
 	}
 
 	private void prepareExternalVaultResources(GitRepo clusterResourcesRepo) {
@@ -287,26 +316,30 @@ public class ExternalSecretsOperator extends AbstractMappedTool<ExternalSecretsO
 			"server", vault.server(),
 			"path", vault.path(),
 			"version", vault.version(),
-			"tokenSecretName", vault.tokenSecretName(),
-			"tokenSecretKey", vault.tokenSecretKey(),
 			"targetNamespaces", vault.targetNamespaces()
 		));
+		if (vault.namespace() != null && !vault.namespace().isBlank()) {
+			vaultTemplateData.put(NAMESPACE_KEY, vault.namespace());
+		}
+		vaultTemplateData.put("auth", vaultAuthTemplateData(vault.auth()));
 		if (vault.caProvider() != null) {
-			vaultTemplateData.put("caProvider", Map.of(
-				"type", vault.caProvider().type(),
-				"name", vault.caProvider().name(),
-				"key", vault.caProvider().key()
-			));
+			vaultTemplateData.put(
+				"caProvider", Map.of(
+					"type", vault.caProvider().type(),
+					"name", vault.caProvider().name(),
+					"key", vault.caProvider().key()
+				)
+			);
 		}
 		var secretTemplateData = toolConfig().managedSecrets().stream()
-			.map(secret -> Map.<String, Object>of(
-				"name", secret.name(),
-				"namespace", secret.namespace(),
-				"remoteKey", secret.remoteKey(),
-				"refreshInterval", secret.refreshInterval(),
-				"data", secret.data()
-			))
-			.toList();
+											 .map(secret -> Map.<String, Object>of(
+												 "name", secret.name(),
+												 NAMESPACE_KEY, secret.namespace(),
+												 "remoteKey", secret.remoteKey(),
+												 "refreshInterval", secret.refreshInterval(),
+												 "data", secret.data()
+											 ))
+											 .toList();
 
 		try {
 			String resourcesYaml = new TemplatingEngine().template(

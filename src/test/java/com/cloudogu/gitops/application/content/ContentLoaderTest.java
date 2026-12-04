@@ -20,8 +20,6 @@ import com.cloudogu.gitops.tools.common.HelmChartConfig;
 import com.cloudogu.gitops.tools.jenkins.Jenkins;
 import com.cloudogu.gitops.tools.jenkins.JenkinsToolConfigMapper;
 import com.cloudogu.gitops.utils.FileSystemUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -40,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -54,6 +54,7 @@ import java.util.function.Consumer;
 import static com.cloudogu.gitops.config.Config.ContentRepoType;
 import static com.cloudogu.gitops.config.Config.OverwriteMode;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -67,7 +68,7 @@ import static org.mockito.Mockito.when;
 @SuppressWarnings("unchecked")
 class ContentLoaderTest {
 
-	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
+	private static final YAMLMapper YAML_MAPPER = YAMLMapper.builder().build();
 	private static final TypeReference<Map<String, Object>> YAML_MAP_TYPE = new TypeReference<>() {
 	};
 	private static final List<File> foldersToDelete = new ArrayList<>();
@@ -283,6 +284,58 @@ class ContentLoaderTest {
 			.contains("namePrefix: foo-");
 		assertThat(Files.readString(new File(findRoot(repos), "common/repo/some.yaml").toPath()))
 			.contains("myvar: this is a custom variable");
+	}
+
+	@Test
+	void acceptsReachableContentReposBeforeConfigInit() {
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl(createContentRepo("copyRepo1"));
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+		})));
+
+		createContent(config).preConfigInit(config);
+	}
+
+	@Test
+	void failsIfContentRepoIsNotReachableBeforeConfigInit() {
+		String unreachableRepo = "file://" + new File(tmpDir, "does-not-exist").getAbsolutePath();
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl(unreachableRepo);
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+		})));
+
+		ContentLoaderForTest content = createContent(config);
+
+		RuntimeException exception = assertThrows(RuntimeException.class, () -> content.preConfigInit(config));
+		assertThat(exception.getMessage()).isEqualTo("Content repo is not reachable: " + unreachableRepo);
+	}
+
+	@Test
+	void skipsReachabilityCheckOnDestroy() {
+		config.getApplication().setDestroy(true);
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl("file://" + new File(tmpDir, "does-not-exist").getAbsolutePath());
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+		})));
+
+		ContentLoaderForTest content = createContent(config);
+		assertDoesNotThrow(() -> content.preConfigInit(config));
+	}
+
+	@Test
+	void skipsReachabilityCheckOnOutputConfigFile() {
+		config.getApplication().setOutputConfigFile(true);
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl("file://" + new File(tmpDir, "does-not-exist").getAbsolutePath());
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+		})));
+
+		ContentLoaderForTest content = createContent(config);
+		assertDoesNotThrow(() -> content.preConfigInit(config));
 	}
 
 	@Test
@@ -960,6 +1013,43 @@ class ContentLoaderTest {
 			assertThat(git).isNotNull();
 			assertThat(Files.readString(new File(folderAfterReset, "file").toPath())).contains("copyRepo2");
 			assertThat(new File(folderAfterReset, "copyRepo2").exists()).isTrue();
+		}
+	}
+
+	@Test
+	void refreshesJenkinsJobWhenInitSkipsExistingRepo() throws Exception {
+		config.getJenkins().setActive(true);
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl(createContentRepo("copyRepo1"));
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+			repo.setCreateJenkinsJob(true);
+		})));
+		GitRepo targetRepo = scmmRepoProvider.create("common/repo", scmManagerMock);
+		scmManagerMock.initOnceRepo(targetRepo.getRepoTarget());
+
+		install(createContent(config), config);
+		assertThat(jenkins.createdJobs).containsExactly("common/common");
+
+		// The configured source no longer contains a Jenkinsfile, but the existing target repo does.
+		config.getContent().setRepos(List.of(repository(repo -> {
+			repo.setUrl(createContentRepo("copyRepo2"));
+			repo.setType(ContentRepoType.COPY);
+			repo.setTarget("common/repo");
+			repo.setOverwriteMode(OverwriteMode.INIT);
+			repo.setCreateJenkinsJob(true);
+		})));
+
+		install(createContent(config), config);
+
+		assertThat(jenkins.createdJobs).containsExactly("common/common", "common/common");
+		try (Git git = cloneRepo("common/repo", tmpDir)) {
+			assertThat(git.log().call().iterator().next().getFullMessage())
+				.isEqualTo("Initialize content repo common/repo");
+			assertThat(Files.readString(new File(tmpDir, "file").toPath())).contains("copyRepo1");
+			assertThat(new File(tmpDir, "copyRepo1")).exists();
+			assertThat(new File(tmpDir, "copyRepo2")).doesNotExist();
+			assertThat(new File(tmpDir, "Jenkinsfile")).exists();
 		}
 	}
 
