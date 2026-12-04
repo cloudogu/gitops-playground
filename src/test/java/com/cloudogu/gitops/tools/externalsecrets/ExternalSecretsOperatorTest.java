@@ -18,8 +18,6 @@ import com.cloudogu.gitops.tools.common.ImagePullSecretCreator;
 import com.cloudogu.gitops.utils.AirGappedUtils;
 import com.cloudogu.gitops.utils.CommandExecutorForTest;
 import com.cloudogu.gitops.utils.FileSystemUtils;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -32,6 +30,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -669,12 +669,12 @@ class ExternalSecretsOperatorTest {
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> renderedVaultAuth(String yaml) throws IOException {
+	private Map<String, Object> renderedVaultAuth(String yaml) {
 		return (Map<String, Object>) renderedVaultProvider(yaml).get("auth");
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> renderedVaultProvider(String yaml) throws IOException {
+	private Map<String, Object> renderedVaultProvider(String yaml) {
 		Map<String, Object> store = YAML_MAPPER.readValue(yaml.split("(?m)^---\\s*$", 2)[0], YAML_MAP_TYPE);
 		Map<String, Object> spec = (Map<String, Object>) store.get("spec");
 		Map<String, Object> provider = (Map<String, Object>) spec.get("provider");

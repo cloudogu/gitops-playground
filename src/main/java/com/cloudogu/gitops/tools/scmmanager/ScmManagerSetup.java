@@ -21,7 +21,6 @@ import freemarker.template.DefaultObjectWrapperBuilder;
 import freemarker.template.TemplateModel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 import retrofit2.Response;
 
 import java.io.File;
@@ -431,9 +430,12 @@ public class ScmManagerSetup {
 
 	private void overwriteUserPassword(String username, String password) throws IOException {
 		Response<Void> overwritePasswordResponse = scmManager.getApiClient()
-			.usersApi()
-			.overwritePassword(username, Map.of("newPassword", password))
-			.execute();
+															 .usersApi()
+															 .overwritePassword(
+			                                                     username,
+			                                                     Map.of("newPassword", password)
+		                                                     )
+															 .execute();
 
 		if (!overwritePasswordResponse.isSuccessful()) {
 			throw new IllegalStateException(
@@ -444,7 +446,7 @@ public class ScmManagerSetup {
 	}
 
 
-	private ScmManagerUser userRequest(String username, String password, String email) {
+	private static ScmManagerUser userRequest(String username, String password, String email) {
 		ScmManagerUser userRequest = new ScmManagerUser();
 		userRequest.setName(username);
 		userRequest.setDisplayName(username);

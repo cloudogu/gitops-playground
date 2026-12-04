@@ -50,6 +50,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.cloudogu.gitops.config.Config.ContentRepoType;
 import static com.cloudogu.gitops.config.Config.ContentSchema.ContentRepositorySchema;
@@ -128,7 +129,8 @@ public class ContentLoader extends AbstractTool implements ConfigLifecycleHook {
 		for (ContentRepositorySchema repo : configToSet.getContent().getRepos()) {
 			validateRepo(repo);
 
-			if (!configToSet.getApplication().getDestroy() && !configToSet.getApplication().getOutputConfigFile()) {
+			if (!Objects.requireNonNull(configToSet.getApplication().getDestroy(), "application.destroy").booleanValue()
+				&& !Objects.requireNonNull(configToSet.getApplication().getOutputConfigFile(), "application.outputConfigFile").booleanValue()) {
 				validateRepoIsReachable(repo);
 			}
 		}
@@ -672,7 +674,8 @@ public class ContentLoader extends AbstractTool implements ConfigLifecycleHook {
 					repoCoordinate.repoConfig.getOverwriteMode()
 				);
 				// INIT must leave repository content untouched, but existing Jenkins credentials still need updating.
-				if (repoCoordinate.repoConfig.getCreateJenkinsJob() && jenkins.isEnabled(context)) {
+				if (Objects.requireNonNull(repoCoordinate.repoConfig.getCreateJenkinsJob(), "content.repos[].createJenkinsJob")
+					.booleanValue() && jenkins.isEnabled(context)) {
 					targetRepo.cloneRepo();
 					createJenkinsJobIfApplicable(repoCoordinate, targetRepo);
 					cleanUpTargetRepoTempFolders(repoCoordinate, targetRepo);

@@ -4,9 +4,6 @@ import com.cloudogu.gitops.config.Config;
 import com.cloudogu.gitops.integration.Polling;
 import com.cloudogu.gitops.integration.TestK8sHelper;
 import com.cloudogu.gitops.utils.YamlUtils;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.rbac.Role;
@@ -18,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -141,18 +140,20 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 	@EnabledIfSystemProperty(named = "micronaut.environments", matches = "(operator-)?full-external-vault")
 	void usesTokenSecretReference() {
 		try (KubernetesClient client = new KubernetesClientBuilder().build()) {
-			Polling.untilAsserted(() -> {
-				GenericKubernetesResource store = client.genericKubernetesResources(SECRET_STORE_CONTEXT)
-					.inNamespace(TARGET_NAMESPACE)
-					.withName(SECRET_STORE_NAME)
-					.get();
-				assertThat(store).isNotNull();
+			Polling.untilAsserted(
+				() -> {
+					GenericKubernetesResource store = client.genericKubernetesResources(SECRET_STORE_CONTEXT)
+															.inNamespace(TARGET_NAMESPACE)
+															.withName(SECRET_STORE_NAME)
+															.get();
+					assertThat(store).isNotNull();
 
-				JsonNode token = vaultAuth(store).path("tokenSecretRef");
-				assertThat(token.isObject()).isTrue();
-				assertThat(token.path("name").asText()).isEqualTo("vault-token");
-				assertThat(token.path("key").asText()).isEqualTo("token");
-			}, SYNC_TIMEOUT, POLL_INTERVAL);
+					JsonNode token = vaultAuth(store).path("tokenSecretRef");
+					assertThat(token.isObject()).isTrue();
+					assertThat(token.path("name").asString()).isEqualTo("vault-token");
+					assertThat(token.path("key").asString()).isEqualTo("token");
+				}, SYNC_TIMEOUT, POLL_INTERVAL
+			);
 		}
 	}
 
@@ -171,10 +172,10 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 					JsonNode auth = vaultAuth(store);
 					JsonNode appRole = auth.path("appRole");
 					assertThat(appRole.isObject()).isTrue();
-					assertThat(appRole.path("path").asText()).isEqualTo("approle");
-					assertThat(appRole.path("roleId").asText()).isEqualTo("gop-eso-local-test");
-					assertThat(appRole.path("secretRef").path("name").asText()).isEqualTo("vault-approle");
-					assertThat(appRole.path("secretRef").path("key").asText()).isEqualTo("secret-id");
+					assertThat(appRole.path("path").asString()).isEqualTo("approle");
+					assertThat(appRole.path("roleId").asString()).isEqualTo("gop-eso-local-test");
+					assertThat(appRole.path("secretRef").path("name").asString()).isEqualTo("vault-approle");
+					assertThat(appRole.path("secretRef").path("key").asString()).isEqualTo("secret-id");
 					assertThat(appRole.has("secretId")).isFalse();
 				}, SYNC_TIMEOUT, POLL_INTERVAL
 			);
@@ -189,24 +190,26 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 	@EnabledIfSystemProperty(named = "micronaut.environments", matches = "(operator-)?full-external-vault-kubernetes")
 	void usesKubernetesServiceAccountAuthentication() {
 		try (KubernetesClient client = new KubernetesClientBuilder().build()) {
-			Polling.untilAsserted(() -> {
-				GenericKubernetesResource store = client.genericKubernetesResources(SECRET_STORE_CONTEXT)
-					.inNamespace(TARGET_NAMESPACE)
-					.withName(SECRET_STORE_NAME)
-					.get();
-				assertThat(store).isNotNull();
+			Polling.untilAsserted(
+				() -> {
+					GenericKubernetesResource store = client.genericKubernetesResources(SECRET_STORE_CONTEXT)
+															.inNamespace(TARGET_NAMESPACE)
+															.withName(SECRET_STORE_NAME)
+															.get();
+					assertThat(store).isNotNull();
 
-				JsonNode auth = vaultAuth(store);
-				JsonNode kubernetes = auth.path("kubernetes");
-				assertThat(kubernetes.isObject()).isTrue();
-				assertThat(kubernetes.path("mountPath").asText()).isEqualTo("kubernetes");
-				assertThat(kubernetes.path("role").asText()).isEqualTo("gop-eso");
-				JsonNode account = kubernetes.path("serviceAccountRef");
-				assertThat(account.path("name").asText()).isEqualTo("eso-vault-auth");
-				assertThat(account.path("audiences").isArray()).isTrue();
-				assertThat(account.path("audiences").size()).isEqualTo(1);
-				assertThat(account.path("audiences").get(0).asText()).isEqualTo("vault");
-			}, SYNC_TIMEOUT, POLL_INTERVAL);
+					JsonNode auth = vaultAuth(store);
+					JsonNode kubernetes = auth.path("kubernetes");
+					assertThat(kubernetes.isObject()).isTrue();
+					assertThat(kubernetes.path("mountPath").asString()).isEqualTo("kubernetes");
+					assertThat(kubernetes.path("role").asString()).isEqualTo("gop-eso");
+					JsonNode account = kubernetes.path("serviceAccountRef");
+					assertThat(account.path("name").asString()).isEqualTo("eso-vault-auth");
+					assertThat(account.path("audiences").isArray()).isTrue();
+					assertThat(account.path("audiences").size()).isEqualTo(1);
+					assertThat(account.path("audiences").get(0).asString()).isEqualTo("vault");
+				}, SYNC_TIMEOUT, POLL_INTERVAL
+			);
 
 			assertThat(client.serviceAccounts().inNamespace(TARGET_NAMESPACE).withName("eso-vault-auth").get())
 				.as("Pre-existing Vault authentication service account")
@@ -219,7 +222,7 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 	void scopesEsoTokenRequestsToVaultServiceAccount() {
 		try (KubernetesClient client = new KubernetesClientBuilder().build()) {
 			Role role = client.rbac().roles().inNamespace(TARGET_NAMESPACE)
-				.withName("eso-vault-token-request").get();
+							  .withName("eso-vault-token-request").get();
 			assertThat(role).isNotNull();
 			assertThat(role.getRules()).singleElement().satisfies(rule -> {
 				assertThat(rule.getApiGroups()).containsExactly("");
@@ -229,7 +232,7 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 			});
 
 			RoleBinding binding = client.rbac().roleBindings().inNamespace(TARGET_NAMESPACE)
-				.withName("eso-vault-token-request").get();
+										.withName("eso-vault-token-request").get();
 			assertThat(binding).isNotNull();
 			assertThat(binding.getRoleRef().getName()).isEqualTo("eso-vault-token-request");
 			assertThat(binding.getSubjects()).singleElement().satisfies(subject -> {
@@ -288,7 +291,7 @@ public class ExternalVaultProfileTestIT extends ProfileTestSetup {
 
 	private static JsonNode vaultAuth(GenericKubernetesResource store) {
 		JsonNode auth = JsonMapper.builder().build().valueToTree(store.getAdditionalProperties())
-			.path("spec").path("provider").path("vault").path("auth");
+								  .path("spec").path("provider").path("vault").path("auth");
 		assertThat(auth.size()).as("Exactly one Vault authentication method").isEqualTo(1);
 		return auth;
 	}

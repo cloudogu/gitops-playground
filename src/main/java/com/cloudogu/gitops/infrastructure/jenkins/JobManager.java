@@ -8,15 +8,13 @@ import okhttp3.MediaType;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.StringWriter;
-import java.io.UncheckedIOException;
-import java.util.Map;
-
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
+import java.io.File;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.util.Map;
 
 @Singleton
 @RequiredArgsConstructor
@@ -25,14 +23,20 @@ public class JobManager {
 
 	private static final int HTTP_OK = 200;
 	private static final int HTTP_CONFLICT = 409;
+	private static final MediaType XML_MEDIA_TYPE = MediaType.get("text/xml");
 
 
 	private final JenkinsApiClient apiClient;
 
-	public void createOrUpdateCredential(String jobName, String id, String username, String password, String description) {
+	public void createOrUpdateCredential(
+		String jobName,
+		String id,
+		String username,
+		String password,
+		String description) {
 		RequestBody body = RequestBody.create(
 			credentialXml(id, username, password, description),
-			MediaType.get("text/xml")
+			XML_MEDIA_TYPE
 		);
 
 		try (Response response = apiClient.postRequestWithCrumb(
@@ -52,7 +56,7 @@ public class JobManager {
 	private void updateCredential(String jobName, String id, String username, String password, String description) {
 		RequestBody body = RequestBody.create(
 			credentialXml(id, username, password, description),
-			MediaType.get("text/xml")
+			XML_MEDIA_TYPE
 		);
 
 		try (Response response = apiClient.postRequestWithCrumb(
@@ -87,7 +91,7 @@ public class JobManager {
 		}
 	}
 
-	private void writeXmlElement(XMLStreamWriter xml, String name, String value) throws XMLStreamException {
+	private static void writeXmlElement(XMLStreamWriter xml, String name, String value) throws XMLStreamException {
 		xml.writeStartElement(name);
 		xml.writeCharacters(value);
 		xml.writeEndElement();
@@ -121,7 +125,7 @@ public class JobManager {
 				)
 			);
 
-			RequestBody body = RequestBody.create(payloadXml, MediaType.get("text/xml"));
+			RequestBody body = RequestBody.create(payloadXml, XML_MEDIA_TYPE);
 
 			try (Response response = apiClient.postRequestWithCrumb("createItem?name=" + name, body)) {
 				if (response.code() != HTTP_OK) {
