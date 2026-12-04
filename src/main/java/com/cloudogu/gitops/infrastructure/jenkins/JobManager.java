@@ -71,7 +71,7 @@ public class JobManager {
 		}
 	}
 
-	private String credentialXml(String id, String username, String password, String description) {
+	private static String credentialXml(String id, String username, String password, String description) {
 		try {
 			StringWriter writer = new StringWriter();
 			XMLStreamWriter xml = XMLOutputFactory.newFactory().createXMLStreamWriter(writer);
