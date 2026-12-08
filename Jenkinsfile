@@ -1,4 +1,5 @@
-import groovy.transform.Field
+// sbom-lib is configured as Global Trusted Pipeline Library on the in-house Jenkins.
+@Library('sbom-lib@1.0.0') import groovy.transform.Field
 
 // Single source for the chooseProfile choices: used by the parameters block and by refreshParameters().
 @Field List<String> PROFILES = ['full', 'full-netpols', 'full-secrets', 'full-external-vault', 'operator-full-external-vault-approle', 'minimal', 'all-profiles', 'full-prefix', 'content-examples', 'operator-full', 'operator-mandants']
@@ -179,36 +180,10 @@ pipeline {
 
                 stage('SBOM & Vulnerability Scan') {
                     steps {
-                        sh '''docker run --rm \
-                                -v "$WORKSPACE:/workspace" \
-                                -v /var/run/docker.sock:/var/run/docker.sock:ro \
-                                -u ":$BUILD_GROUP" \
-                                -e NO_COLOR=1 \
-                                "$SYFT_IMAGE" \
-                                   --output table=/workspace/sbom.txt \
-                                   --output json=/workspace/sbom.syft.json \
-                                   --output cyclonedx-json@1.6=/workspace/sbom.cdx.json \
-                                   --quiet \
-                                   "$FULL_IMAGE_TAG"
-                        '''
-                        sh 'sha256sum sbom.cdx.json > sbom.cdx.json.sha256'
-
-                        catchError(
-                                buildResult: 'SUCCESS',
-                                stageResult: 'UNSTABLE',
-                                catchInterruptions: false
-                        ) {
-                            sh '''docker run --rm -v $WORKSPACE:/workspace \
-                                         -v /var/run/docker.sock:/var/run/docker.sock:ro \
-                                         -u :$BUILD_GROUP \
-                                         -e NO_COLOR=1 \
-                                         $GRYPE_IMAGE sbom:/workspace/sbom.syft.json \
-                                             --output table=/workspace/vulnerabilities.txt \
-                                             --output sarif=/workspace/vulnerabilities.sarif \
-                                             --sort-by severity --fail-on critical'''
+                        script {
+                            sbomGenerate(source: env.FULL_IMAGE_TAG, name: sbomName(),
+                                    syftImage: env.SYFT_IMAGE, grypeImage: env.GRYPE_IMAGE)
                         }
-
-                        archiveArtifacts(artifacts: 'sbom.*, vulnerabilities.*', allowEmptyArchive: false)
                     }
                 }
 
@@ -456,20 +431,9 @@ pipeline {
                             usernameVariable: 'GH_USERNAME',
                             passwordVariable: 'GH_TOKEN'
                     )]) {
-                        // Prepared on the agent, where gpg is available (see signTag). rm -f: files left by an earlier run may be owned by root.
-                        // The key is stored with literal "\n" sequences, printf '%b' expands them
-                        withCredentials([string(credentialsId: 'cesmarvin_signing_gpg_privkey', variable: 'GPG_KEY')]) {
-                            sh '''
-                                asset="gitops-playground-${TAG_NAME}.sbom.cdx.json"
-                                rm -f "$asset" "${asset}.sha256" "${asset}.asc"
-                                cp sbom.cdx.json "$asset"
-                                sha256sum "$asset" > "${asset}.sha256"
-                                export GNUPGHOME="$(mktemp -d)"
-                                trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
-                                printf '%b' "$GPG_KEY" | gpg --batch --import
-                                gpg --batch --yes --armor --detach-sign --output "${asset}.asc" "$asset"
-                            '''
-                        }
+                        def asset = "${sbomName()}.cdx.json"
+                        // Signed on the agent, where gpg is available (see signTag).
+                        sbomSign(file: asset, credentialsId: 'cesmarvin_signing_gpg_privkey')
                         docker.image(env.GOLANG_IMAGE).inside("--entrypoint '' -u 0:0") {
                             sh '''
                                 apk add --no-cache github-cli
@@ -495,20 +459,7 @@ pipeline {
                                 gh release edit "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
                             '''
                         }
-                        // Attach to the digest of the pushed image, not to the tag, so the SBOM is bound to exactly the scanned image.
-                        // Signature and checksum describe the SBOM, so they are attached to the SBOM artifact, not to the image.
-                        sh '''
-                            oras() {
-                                printf '%s' "$GH_TOKEN" | docker run --rm -i -v "$WORKSPACE:/workspace" -w /workspace "$ORAS_IMAGE" \
-                                    "$@" --username "$GH_USERNAME" --password-stdin
-                            }
-                            asset="gitops-playground-${TAG_NAME}.sbom.cdx.json"
-                            IMAGE_DIGEST=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$FULL_IMAGE_TAG" | grep "^$DOCKER_REGISTRY_BASE_URL/$DOCKER_IMAGE_NAME@")
-                            SBOM_REF=$(oras attach --artifact-type application/vnd.cyclonedx+json --format go-template --template '{{.reference}}' \
-                                "$IMAGE_DIGEST" "$asset:application/vnd.cyclonedx+json")
-                            oras attach --artifact-type application/pgp-signature "$SBOM_REF" "${asset}.asc:application/pgp-signature"
-                            oras attach --artifact-type text/plain "$SBOM_REF" "${asset}.sha256:text/plain"
-                        '''
+                        sbomAttach(file: asset, image: env.FULL_IMAGE_TAG, credentialsId: 'cesmarvin-ghcr', orasImage: env.ORAS_IMAGE)
                         // Image, SBOM assets and OCI attachment exist: push the signed tag and make the draft release public.
                         withCredentials([usernamePassword(
                                 credentialsId: 'cesmarvin',
@@ -618,6 +569,11 @@ void signTag(String tagName) {
             '''
         }
     }
+}
+
+// Base name of the SBOM files. With a tag the files are already named like the release assets.
+String sbomName() {
+    return env.TAG_NAME ? "gitops-playground-${env.TAG_NAME}.sbom" : 'sbom'
 }
 
 String nextPatchVersion(String latestTag) {

@@ -130,7 +130,7 @@ The signature is created with the key of our bot account ces-marvin (key UID: `R
 
 ```bash
 gpg --keyserver hkps://keys.openpgp.org --recv-keys 86050FEFA0D7B166541F5B35503C1B6C9673D8BF
-gpg --verify gitops-build-lib-<version>.sbom.cdx.json.asc gitops-build-lib-<version>.sbom.cdx.json
+gpg --verify gitops-playground-<version>.sbom.cdx.json.asc gitops-playground-<version>.sbom.cdx.json
 ```
 
 `gpg --verify` must report `Good signature`, and the fingerprint must match the one above.
