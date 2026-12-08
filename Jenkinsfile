@@ -434,31 +434,7 @@ pipeline {
                         def asset = "${sbomName()}.cdx.json"
                         // Signed on the agent, where gpg is available (see signTag).
                         sbomSign(file: asset, credentialsId: 'cesmarvin_signing_gpg_privkey')
-                        docker.image(env.GOLANG_IMAGE).inside("--entrypoint '' -u 0:0") {
-                            sh '''
-                                apk add --no-cache github-cli
-                                asset="gitops-playground-${TAG_NAME}.sbom.cdx.json"
-                                # One file at a time with retries: parallel uploads to the draft failed with a transient 404.
-                                for f in "$asset" "${asset}.sha256" "${asset}.asc"; do
-                                    for i in 1 2 3; do
-                                        gh release upload "$TAG_NAME" "$f" --repo "$GITHUB_REPOSITORY" --clobber && break
-                                        [ "$i" = 3 ] && exit 1
-                                        sleep 5
-                                    done
-                                done
-
-                                gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes.md
-                                download_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG_NAME"
-                                {
-                                    echo
-                                    echo "## SBOM"
-                                    echo "- [$asset]($download_url/$asset)"
-                                    echo "- [${asset}.sha256]($download_url/${asset}.sha256)"
-                                    echo "- [${asset}.asc]($download_url/${asset}.asc)"
-                                } >> notes.md
-                                gh release edit "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
-                            '''
-                        }
+                        sbomPublish(file: asset, repository: env.GITHUB_REPOSITORY, tag: env.TAG_NAME, credentialsId: 'cesmarvin-ghcr', image: env.GOLANG_IMAGE)
                         sbomAttach(file: asset, image: env.FULL_IMAGE_TAG, credentialsId: 'cesmarvin-ghcr', orasImage: env.ORAS_IMAGE)
                         // Image, SBOM assets and OCI attachment exist: push the signed tag and make the draft release public.
                         withCredentials([usernamePassword(
