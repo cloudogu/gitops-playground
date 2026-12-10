@@ -214,13 +214,6 @@
         </dependency>
 
         <dependency>
-            <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp-tls</artifactId>
-            <version>${okhttpVersion}</version>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
             <!-- Avoids java.lang.NoClassDefFoundError: org/apache/commons/logging/Log-->
             <groupId>org.springframework</groupId>
             <artifactId>spring-jcl</artifactId>
@@ -316,25 +309,6 @@
                     <artifactId>commons-lang3</artifactId>
                 </exclusion>
             </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>io.github.classgraph</groupId>
-            <artifactId>classgraph</artifactId>
-            <version>6.0.1</version>
-        </dependency>
-
-        <!-- Fix NoClassDefFoundError: jakarta/xml/bind/annotation/XmlElement on modern JDKs -->
-        <dependency>
-            <groupId>jakarta.xml.bind</groupId>
-            <artifactId>jakarta.xml.bind-api</artifactId>
-            <version>4.0.5</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jaxb</groupId>
-            <artifactId>jaxb-runtime</artifactId>
-            <version>4.0.9</version>
-            <scope>runtime</scope>
         </dependency>
 
         <dependency>
