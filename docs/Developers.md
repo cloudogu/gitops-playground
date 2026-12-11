@@ -769,6 +769,9 @@ Preferred on `main` branch:
     - In the edit box releaseVersion is the current release version. It's guessed on earlier created Tags. Increment
       Minor or Patch to the release version what you want to created e.g. 0.100.X -> 0.101.X or vice versa 0.X.100 ->
       0.X.101). Hint: Be sure to follow the Semver Version 1 Standard!
+    - Optional: set helmChartVersion to the gop-helm chart version for this release, e.g. for a minor or major chart
+      bump. Leave it empty to increment the chart's patch version. See
+      [Updating the GOP Helm chart](#updating-the-gop-helm-chart).
     - Hit the green Build button
 - If you are absolutely certain that the integration tests won't fail, you can check the skipIntegrationTests box.
 
@@ -782,6 +785,9 @@ On `non main` Branch:
     - In the edit box releaseVersion is the current release version. It's guessed on earlier created Tags. Increment
       Minor or Patch to the release version what you want to created e.g. 0.100.X -> 0.101.X or vice versa 0.X.100 ->
       0.X.101). Hint: Be sure to follow the Semver Version 1 Standard!
+    - Optional: set helmChartVersion to the gop-helm chart version for this release, e.g. for a minor or major chart
+      bump. Leave it empty to increment the chart's patch version. See
+      [Updating the GOP Helm chart](#updating-the-gop-helm-chart).
     - Hit the green Build button
 - If you are absolutely certain that the integration tests won't fail, you can check the skipIntegrationTests box.
 - Because the release does not run on `main`, the build pauses in the `Resolve tag` stage. Hover over the `Resolve tag`
@@ -817,6 +823,32 @@ After the GOP image for `$TAG` has been published, update the
 [GOP Helm chart](https://github.com/cloudogu/gop-helm) before considering the release complete. This keeps the chart,
 its configuration documentation, and the GOP image on compatible versions and prevents installations from silently
 using `latest`.
+
+#### Automated (default)
+
+A release build prepares the chart update in the `Update Helm Chart` stage, which only runs when `performRelease` is
+checked:
+
+- It sets `appVersion` in `Chart.yaml`, `image.tag` in `values.yaml`, the version-specific links and `GOP_VERSION` in
+  `README.md`, and the expected image versions in `tests/job_test.yaml` to `$TAG`.
+- It sets the chart `version` in `Chart.yaml` and `CHART_VERSION` in `README.md` to the `helmChartVersion` build
+  parameter. If the parameter is empty, it increments the current chart version by one patch level.
+- Because `main` of `gop-helm` is protected, it opens the pull request `feature/update-gop-$TAG` instead of pushing.
+- It emails the pull request link to the developer who started the release and adds it to the build description.
+
+What you still have to do:
+
+1. Review the pull request. If the chart needs a minor or major version bump and you did not set `helmChartVersion`,
+   adjust `version` in `Chart.yaml` and `CHART_VERSION` in `README.md` on the pull request branch.
+2. Merge the pull request once the `gop-helm` CI is green.
+3. Tag and publish the new chart version as described in the
+   [`gop-helm` release documentation](https://github.com/cloudogu/gop-helm#releasing).
+4. Verify that rendering the released chart without an `image.tag` override uses `$TAG` and never `latest`.
+
+#### Manual (fallback)
+
+Use these steps if the `Update Helm Chart` stage failed (the release build is then marked `UNSTABLE`) or no pull request
+was created.
 
 1. Create a branch in the `gop-helm` repository.
 2. Set `image.tag` in `values.yaml` and `appVersion` in `Chart.yaml` to `$TAG`.
