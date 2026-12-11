@@ -25,6 +25,7 @@ pipeline {
         choice(name: 'chooseProfile', choices: PROFILES, description: 'Starts GOP with given profile only and execute tests which belongs to profile.')
         booleanParam(defaultValue: false, name: 'performRelease', description: 'Creates a GitHub Release: tags HEAD, publishes SBOM assets to the release and pushes the image to GHCR. Outside the main branch, hover over the Resolve tag stage in the stage view and click Confirm within 5 minutes, otherwise the build is aborted.')
         string(defaultValue: '', name: 'releaseVersion', description: 'Version to release, schema x.y.z. Leave empty to use the suggested next patch version. Only used when performRelease is checked.')
+        string(defaultValue: '', name: 'helmChartVersion', description: 'Version of the gop-helm chart that ships the release, schema x.y.z. Leave empty to increment the patch version of the chart. Only used when performRelease is checked.')
         booleanParam(defaultValue: false, name: 'skipIntegrationTests', description: 'Skips the integration tests stage')
     }
 
@@ -70,6 +71,11 @@ pipeline {
                         env.TAG_NAME = params.releaseVersion?.trim() ?: suggestedNext
                         if (!(env.TAG_NAME ==~ "^\\d+\\.\\d+\\.\\d+\$")) {
                             error("Release version '${env.TAG_NAME}' must match schema x.y.z")
+                        }
+                        // Empty means the 'Update Helm Chart' stage increments the patch version of the chart.
+                        env.HELM_CHART_VERSION = params.helmChartVersion?.trim() ?: ''
+                        if (env.HELM_CHART_VERSION && !(env.HELM_CHART_VERSION ==~ "^\\d+\\.\\d+\\.\\d+\$")) {
+                            error("Helm chart version '${env.HELM_CHART_VERSION}' must match schema x.y.z")
                         }
                         // Check the remote: a local tag left over from an aborted release build in a reused workspace must not block a retry.
                         withCredentials([usernamePassword(
@@ -464,6 +470,60 @@ pipeline {
             }
         }
 
+        stage('Update Helm Chart') {
+            when {
+                expression { return params.performRelease }
+            }
+            steps {
+                // The release is already public at this point, so a failure here must not mark it as failed.
+                catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+                    script {
+                        withCredentials([usernamePassword(
+                                credentialsId: 'cesmarvin-ghcr',
+                                usernameVariable: 'GH_USERNAME',
+                                passwordVariable: 'GH_TOKEN'
+                        )]) {
+                            def prUrl
+                            docker.image(env.GOLANG_IMAGE).inside("--entrypoint '' -u 0:0") {
+                                // main of gop-helm is protected, so the version bump is proposed as a pull request.
+                                prUrl = sh(returnStdout: true, script: '''
+                                    apk add --quiet --no-cache git github-cli
+                                    cd "$(mktemp -d)"
+                                    git clone -q https://github.com/cloudogu/gop-helm.git .
+
+                                    OLD_GOP_VERSION=$(sed -n 's/^appVersion: "\\(.*\\)"$/\\1/p' Chart.yaml)
+                                    OLD_GOP_VERSION_REGEX=$(echo "$OLD_GOP_VERSION" | sed 's/\\./\\\\./g')
+                                    CHART_VERSION=${HELM_CHART_VERSION:-$(sed -n 's/^version: //p' Chart.yaml | awk -F. '{print $1"."$2"."$3+1}')}
+                                    BRANCH="feature/update-gop-$TAG_NAME"
+
+                                    sed -i "s/^version: .*/version: $CHART_VERSION/; s/^appVersion: .*/appVersion: \\"$TAG_NAME\\"/" Chart.yaml
+                                    sed -i "s/$OLD_GOP_VERSION_REGEX/$TAG_NAME/g" README.md values.yaml tests/job_test.yaml
+                                    sed -i "s/^CHART_VERSION=.*/CHART_VERSION='$CHART_VERSION'/" README.md
+
+                                    git checkout -q -b "$BRANCH"
+                                    git -c user.name="$GH_USERNAME" -c user.email="$GH_USERNAME@users.noreply.github.com" \
+                                        commit -q -am "Update GOP to $TAG_NAME and chart to $CHART_VERSION"
+                                    git -c credential.helper='!f() { echo username=$GH_USERNAME; echo password=$GH_TOKEN; }; f' push -q origin "$BRANCH"
+                                    gh pr create --repo cloudogu/gop-helm --base main --head "$BRANCH" \
+                                        --title "Update GOP to $TAG_NAME" \
+                                        --body "Created by the GOP release build $BUILD_URL. Merge this PR to ship GOP $TAG_NAME with the chart, then tag main with $CHART_VERSION to publish the chart."
+                                ''').trim().tokenize('\n').last()
+                            }
+                            currentBuild.description += "\nHelm chart PR: ${prUrl}"
+                            echo "ACTION REQUIRED: Review and merge ${prUrl} to ship GOP ${env.TAG_NAME} with the Helm chart."
+                            // Tells the developer who started the release that the chart PR still has to be merged.
+                            emailext(
+                                    subject: "ACTION REQUIRED: Merge Helm chart PR for GOP ${env.TAG_NAME}",
+                                    body: "<p>Release ${env.TAG_NAME} is published. Review and merge <a href=\"${prUrl}\">${prUrl}</a> to ship it with the Helm chart.</p><p>Build: <a href=\"${env.BUILD_URL}\">${env.BUILD_URL}</a></p>",
+                                    mimeType: 'text/html',
+                                    recipientProviders: [[$class: 'RequesterRecipientProvider']]
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
     }
 
     post {
@@ -522,6 +582,7 @@ void refreshParameters(String latestTag) {
             choice(name: 'chooseProfile', choices: PROFILES, description: 'Starts GOP with given profile only and execute tests which belongs to profile.'),
             booleanParam(defaultValue: false, name: 'performRelease', description: 'Creates a GitHub Release: tags HEAD, publishes SBOM assets to the release and pushes the image to GHCR. Outside the main branch, hover over the Resolve tag stage in the stage view and click Confirm within 5 minutes, otherwise the build is aborted.'),
             string(defaultValue: '', name: 'releaseVersion', description: "Version to release, schema x.y.z. Leave empty to use the next patch version after the latest remote tag (currently ${latestTag ?: 'none'}). Only used when performRelease is checked."),
+            string(defaultValue: '', name: 'helmChartVersion', description: 'Version of the gop-helm chart that ships the release, schema x.y.z. Leave empty to increment the patch version of the chart. Only used when performRelease is checked.'),
             booleanParam(defaultValue: false, name: 'skipIntegrationTests', description: 'Skips the integration tests stage')
     ])])
 }
