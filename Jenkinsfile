@@ -77,6 +77,10 @@ pipeline {
                         if (env.HELM_CHART_VERSION && !(env.HELM_CHART_VERSION ==~ "^\\d+\\.\\d+\\.\\d+\$")) {
                             error("Helm chart version '${env.HELM_CHART_VERSION}' must match schema x.y.z")
                         }
+                        // A released chart version cannot be tagged again, so the chart PR could never be published.
+                        if (env.HELM_CHART_VERSION && sh(script: "git ls-remote --tags --refs https://github.com/cloudogu/gop-helm.git 'refs/tags/${env.HELM_CHART_VERSION}'", returnStdout: true).trim()) {
+                            error("Helm chart version '${env.HELM_CHART_VERSION}' is already released in gop-helm - choose an unused version.")
+                        }
                         // Check the remote: a local tag left over from an aborted release build in a reused workspace must not block a retry.
                         withCredentials([usernamePassword(
                                 credentialsId: 'cesmarvin',
