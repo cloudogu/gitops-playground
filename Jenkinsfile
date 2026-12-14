@@ -502,6 +502,8 @@ pipeline {
 
                                     sed -i "s/^version: .*/version: $CHART_VERSION/; s/^appVersion: .*/appVersion: \\"$TAG_NAME\\"/" Chart.yaml
                                     sed -i "s/$OLD_GOP_VERSION_REGEX/$TAG_NAME/g" README.md values.yaml tests/job_test.yaml
+                                    # Links that missed earlier bumps do not contain OLD_GOP_VERSION, so they are matched by their path.
+                                    sed -i -E "s#(cloudogu/gitops-playground/(refs/tags|blob)/)[0-9]+[.][0-9]+[.][0-9]+(/docs/configuration[.]schema[.]json|/docs/Configuration[.]md)#\\1$TAG_NAME\\3#g" README.md values.yaml
                                     sed -i "s/^CHART_VERSION=.*/CHART_VERSION='$CHART_VERSION'/" README.md
 
                                     git checkout -q -b "$BRANCH"
