@@ -703,7 +703,7 @@ class ContentLoaderTest {
 	}
 
 	@Test
-	void handlesMultipleMirrorsOfSameRepoWhereOneIsNotPushed() throws IOException, GitAPIException {
+	void handlesMultipleMirrorsOfSameRepoWhereOneIsNotPushed() throws GitAPIException {
 		String repoToMirror = createContentRepo("copyRepo1", "git-repository-with-branches-tags");
 		config.getContent().setRepos(List.of(
 			repository(repo -> {
@@ -740,7 +740,7 @@ class ContentLoaderTest {
 	}
 
 	@Test
-	void isAbleToMirrorIntoRepoThatHasSameCommits() throws IOException, GitAPIException {
+	void isAbleToMirrorIntoRepoThatHasSameCommits() throws GitAPIException {
 		config.getContent().setRepos(List.of(
 			repository(repo -> {
 				repo.setUrl(createContentRepo("mirrorRepo1", "git-repository-with-branches-tags"));
