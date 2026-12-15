@@ -30,15 +30,15 @@ class JsonSchemaGeneratorTest {
 	void usesDraft2020AndForbidsAdditionalRootProperties() {
 		ObjectNode schema = new JsonSchemaGenerator().createSchema();
 
-		assertThat(schema.at("/$schema").toString()).isEqualTo("\"https://json-schema.org/draft/2020-12/schema\"");
-		assertThat(schema.at("/additionalProperties").toString()).isEqualTo("false");
+		assertThat(schema.at("/$schema")).hasToString("\"https://json-schema.org/draft/2020-12/schema\"");
+		assertThat(schema.at("/additionalProperties")).hasToString("false");
 	}
 
 	@Test
 	void makesFieldsNullable() {
 		ObjectNode schema = new JsonSchemaGenerator().createSchema();
 
-		assertThat(schema.at("/properties/registry/properties/active/type").toString()).isEqualTo("[\"boolean\",\"null\"]");
+		assertThat(schema.at("/properties/registry/properties/active/type")).hasToString("[\"boolean\",\"null\"]");
 	}
 
 	@Test
@@ -59,6 +59,6 @@ class JsonSchemaGeneratorTest {
 	void allowsAdditionalPropertiesForMaps() {
 		ObjectNode schema = new JsonSchemaGenerator().createSchema();
 
-		assertThat(schema.at("/$defs/Map(String,String)/additionalProperties/type").toString()).isEqualTo("\"string\"");
+		assertThat(schema.at("/$defs/Map(String,String)/additionalProperties/type")).hasToString("\"string\"");
 	}
 }

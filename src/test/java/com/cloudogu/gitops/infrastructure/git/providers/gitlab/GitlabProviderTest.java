@@ -102,7 +102,9 @@ class GitlabProviderTest {
 		wireMock.stubFor(get(urlPathEqualTo(API + "/groups/42/subgroups")).willReturn(json("[]")));
 		wireMock.stubFor(get(urlPathEqualTo(API + "/groups/42/projects")).willReturn(json("[{\"id\":5,\"path\":\"ns\"}]")));
 
-		assertThatThrownBy(() -> provider("42").createRepository("ns/repo", "", true))
+		GitlabProvider provider = provider("42");
+
+		assertThatThrownBy(() -> provider.createRepository("ns/repo", "", true))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("a project with that path already exists");
 	}
@@ -114,7 +116,9 @@ class GitlabProviderTest {
 		wireMock.stubFor(get(urlPathEqualTo(API + "/groups/42/subgroups")).willReturn(json("[{\"id\":7,\"path\":\"ns\"}]")));
 		wireMock.stubFor(post(urlPathEqualTo(API + "/projects")).willReturn(aResponse().withStatus(500)));
 
-		assertThatThrownBy(() -> provider("42").createRepository("ns/repo", "", true))
+		GitlabProvider provider = provider("42");
+
+		assertThatThrownBy(() -> provider.createRepository("ns/repo", "", true))
 			.isInstanceOf(RuntimeException.class)
 			.hasMessage("Failed to create GitLab project");
 	}
@@ -133,7 +137,9 @@ class GitlabProviderTest {
 
 	@Test
 	void failsWithoutParentGroup() {
-		assertThatThrownBy(() -> provider(" ").createRepository("ns/repo", "", true))
+		GitlabProvider provider = provider(" ");
+
+		assertThatThrownBy(() -> provider.createRepository("ns/repo", "", true))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("--gitlab-group-id is required");
 	}
@@ -181,7 +187,9 @@ class GitlabProviderTest {
 		wireMock.stubFor(get(urlPathEqualTo(API + "/projects/parent%2Fns%2Frepo")).willReturn(json("{\"id\":99}")));
 		wireMock.stubFor(get(urlPathEqualTo(API + "/users")).willReturn(json("[]")));
 
-		assertThatThrownBy(() -> provider("42").setRepositoryPermission("ns/repo", "ghost", AccessRole.READ, Scope.USER))
+		GitlabProvider provider = provider("42");
+
+		assertThatThrownBy(() -> provider.setRepositoryPermission("ns/repo", "ghost", AccessRole.READ, Scope.USER))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("User 'ghost' not found");
 	}
@@ -191,7 +199,9 @@ class GitlabProviderTest {
 		stubParentGroup();
 		wireMock.stubFor(get(urlPathEqualTo(API + "/projects/parent%2Fns%2Frepo")).willReturn(aResponse().withStatus(404)));
 
-		assertThatThrownBy(() -> provider("42").setRepositoryPermission("ns/repo", "jane", AccessRole.READ, Scope.USER))
+		GitlabProvider provider = provider("42");
+
+		assertThatThrownBy(() -> provider.setRepositoryPermission("ns/repo", "jane", AccessRole.READ, Scope.USER))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessage("GitLab project 'parent/ns/repo' not found");
 	}

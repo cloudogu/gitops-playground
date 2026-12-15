@@ -5,6 +5,7 @@ import com.cloudogu.gitops.infrastructure.git.providers.scmmanager.Permission;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import retrofit2.Call;
 
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 class ScmManagerApiClientTest {
 
@@ -119,14 +121,18 @@ class ScmManagerApiClientTest {
 	void acceptsConflictAsAlreadyExisting() {
 		wireMock.stubFor(post(urlPathEqualTo("/scm/api/v2/repositories/")).willReturn(aResponse().withStatus(409)));
 
-		ScmManagerApiClient.handleApiResponse(client.repositoryApi().create(new Repository("ns", "repo"), false));
+		Call<Void> call = client.repositoryApi().create(new Repository("ns", "repo"), false);
+
+		assertDoesNotThrow(() -> ScmManagerApiClient.handleApiResponse(call));
 	}
 
 	@Test
 	void failsOnErrorResponse() {
 		wireMock.stubFor(delete(urlPathEqualTo("/scm/api/v2/repositories/ns/repo")).willReturn(aResponse().withStatus(403)));
 
-		assertThatThrownBy(() -> ScmManagerApiClient.handleApiResponse(client.repositoryApi().delete("ns", "repo"), "deleting repo"))
+		Call<Void> call = client.repositoryApi().delete("ns", "repo");
+
+		assertThatThrownBy(() -> ScmManagerApiClient.handleApiResponse(call, "deleting repo"))
 			.isInstanceOf(RuntimeException.class)
 			.hasMessageContaining("HTTP Status: 403")
 			.hasMessageContaining("deleting repo");
