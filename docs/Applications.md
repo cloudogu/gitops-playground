@@ -164,9 +164,10 @@ The user has to have the following privileges:
 
 For Jenkins jobs created by GOP with SCM-Manager or GitLab, GOP creates or updates the job-specific `scm-user`
 credential even when Jenkins is external. This credential is written before the job's repository scan. With GitLab,
-GOP uses the configured GitLab access credentials as before. Registry credentials on external Jenkins remain
-externally managed: `registry-user` (and `registry-proxy-user` for a proxy registry) must already be accessible to
-the GOP-created jobs when needed.
+GOP uses the configured GitLab access credentials as before. For both internal and external Jenkins, GOP also
+creates or updates the job-specific `registry-user` credential and, when `registry.twoRegistries` is enabled,
+`registry-proxy-user` using the configured registry credentials. All of these credentials are reconciled before the
+repository scan, including on repeated GOP runs.
 To apply additional global environments for jenkins you can use `--jenkins-additional-envs "KEY1=value1,KEY2=value2"` parameter.
 
 Note that the [example applications](#example-applications) pipelines will only run on a Jenkins that uses agents that provide
