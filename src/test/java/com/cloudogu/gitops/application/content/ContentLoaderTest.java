@@ -703,7 +703,7 @@ class ContentLoaderTest {
 	}
 
 	@Test
-	void handlesMultipleMirrorsOfSameRepoWhereOneIsNotPushed() {
+	void handlesMultipleMirrorsOfSameRepoWhereOneIsNotPushed() throws IOException, GitAPIException {
 		String repoToMirror = createContentRepo("copyRepo1", "git-repository-with-branches-tags");
 		config.getContent().setRepos(List.of(
 			repository(repo -> {
@@ -729,10 +729,18 @@ class ContentLoaderTest {
 
 		scmmApiClient.mockRepoApiBehaviour();
 		install(createContent(config), config);
+
+		try (Git git = cloneRepo("common/repo", tmpDir)) {
+			assertThat(new File(tmpDir, "README.md")).exists().isFile();
+			git.fetch().setRefSpecs("refs/*:refs/*").call();
+			assertBranch(git, "main");
+			assertBranch(git, "someBranch");
+			assertNoTags(git);
+		}
 	}
 
 	@Test
-	void isAbleToMirrorIntoRepoThatHasSameCommits() {
+	void isAbleToMirrorIntoRepoThatHasSameCommits() throws IOException, GitAPIException {
 		config.getContent().setRepos(List.of(
 			repository(repo -> {
 				repo.setUrl(createContentRepo("mirrorRepo1", "git-repository-with-branches-tags"));
@@ -749,6 +757,13 @@ class ContentLoaderTest {
 
 		scmmApiClient.mockRepoApiBehaviour();
 		install(createContent(config), config);
+
+		try (Git git = cloneRepo("common/repo", tmpDir)) {
+			assertThat(new File(tmpDir, "README.md")).exists().isFile();
+			git.fetch().setRefSpecs("refs/*:refs/*").call();
+			assertTag(git, "someTag");
+			assertBranch(git, "someBranch");
+		}
 	}
 
 	@Test
