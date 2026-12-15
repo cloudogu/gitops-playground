@@ -516,20 +516,28 @@ class JenkinsTest {
 		verify(userManager).grantPermission("metrics-usr", UserManager.Permissions.METRICS_VIEW);
 	}
 
-	@Test
-	void refreshesProvisioningCredentialsOnExternalJenkins() throws GitAPIException {
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void refreshesScmAndRegistryCredentialsOnExternalJenkins(boolean twoRegistries) throws GitAPIException {
 		config.getApplication().setNamePrefix("test-");
 		config.getJenkins().setInternal(false);
 		config.getScm().setScmProviderType(ScmProviderType.SCM_MANAGER);
 		config.getScm().getScmManager().setInternal(false);
-		config.getRegistry().setTwoRegistries(true);
+		config.getRegistry().setTwoRegistries(twoRegistries);
+		config.getRegistry().setUsername("registry-test-user");
+		config.getRegistry().setProxyUsername("proxy-test-user");
 		when(jobManger.createJob("test-repo", scmManagerMock.getUrl(), "test-namespace", "scm-user"))
 			.thenReturn(true, false);
 
 		Jenkins jenkins = createJenkins();
 		InOrder order = inOrder(jobManger);
-		for (String password : List.of("initial-password", "rotated-password")) {
+		for (String revision : List.of("initial", "rotated")) {
+			String password = revision + "-password";
+			String registryPassword = revision + "-registry-password";
+			String proxyPassword = revision + "-proxy-password";
 			scmManagerMock.setCredentials(new Credentials("existing-technical-user", password));
+			config.getRegistry().setPassword(registryPassword);
+			config.getRegistry().setProxyPassword(proxyPassword);
 			install(jenkins);
 			jenkins.createJenkinsjob("namespace", "repo");
 
@@ -541,19 +549,38 @@ class JenkinsTest {
 				password,
 				"credentials for accessing scm-manager"
 			);
+			order.verify(jobManger).createOrUpdateCredential(
+				"test-repo",
+				"registry-user",
+				"registry-test-user",
+				registryPassword,
+				"credentials for accessing the docker-registry for writing images built on jenkins"
+			);
+			if (twoRegistries) {
+				order.verify(jobManger).createOrUpdateCredential(
+					"test-repo",
+					"registry-proxy-user",
+					"proxy-test-user",
+					proxyPassword,
+					"credentials for accessing the docker-registry that contains 3rd party or base images"
+				);
+			}
 			order.verify(jobManger).startJob("test-repo");
 		}
 
-		// No registry credentials may be changed, even when both registries are configured.
 		verifyNoMoreInteractions(jobManger);
 	}
 
 	@Test
-	void updatesGitLabScmCredentialBeforeScanningJobOnExternalJenkins() throws GitAPIException {
+	void updatesGitLabAndRegistryCredentialsBeforeScanningJobOnExternalJenkins() throws GitAPIException {
 		config.getApplication().setNamePrefix("test-");
 		config.getJenkins().setInternal(false);
 		config.getScm().setScmProviderType(ScmProviderType.GITLAB);
 		config.getRegistry().setTwoRegistries(true);
+		config.getRegistry().setUsername("registry-test-user");
+		config.getRegistry().setPassword("registry-test-password");
+		config.getRegistry().setProxyUsername("proxy-test-user");
+		config.getRegistry().setProxyPassword("proxy-test-password");
 		scmManagerMock.setCredentials(new Credentials("gitlab-user", "gitlab-token"));
 
 		Jenkins jenkins = createJenkins();
@@ -569,8 +596,21 @@ class JenkinsTest {
 			"gitlab-token",
 			"credentials for accessing gitlab"
 		);
+		order.verify(jobManger).createOrUpdateCredential(
+			"test-repo",
+			"registry-user",
+			"registry-test-user",
+			"registry-test-password",
+			"credentials for accessing the docker-registry for writing images built on jenkins"
+		);
+		order.verify(jobManger).createOrUpdateCredential(
+			"test-repo",
+			"registry-proxy-user",
+			"proxy-test-user",
+			"proxy-test-password",
+			"credentials for accessing the docker-registry that contains 3rd party or base images"
+		);
 		order.verify(jobManger).startJob("test-repo");
-		// Registry credentials must remain customer-managed on external Jenkins.
 		verifyNoMoreInteractions(jobManger);
 	}
 
@@ -660,8 +700,10 @@ class JenkinsTest {
 		verifyNoInteractions(jobManger);
 	}
 
-	@Test
-	void usesRuntimeRegistryCredentialsForJenkinsJob() throws GitAPIException {
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void usesRuntimeRegistryCredentialsForJenkinsJob(boolean internalJenkins) throws GitAPIException {
+		config.getJenkins().setInternal(internalJenkins);
 		config.getApplication().setNamePrefix("test-");
 		config.getScm().getScmManager().getTechnicalUser().setPassword("technical-password");
 		config.getRegistry().setUsername("fallback-registry-user");

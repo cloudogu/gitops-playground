@@ -408,12 +408,6 @@ public class Jenkins extends AbstractMappedTool<JenkinsToolConfig> {
 			);
 		}
 
-		// Leave registry credentials on external Jenkins externally managed.
-		if (!isInternalJenkins()) {
-			jobManager.startJob(jobName);
-			return;
-		}
-
 		ResolvedCredentials registryCredentials = registryCredentials();
 		jobManager.createOrUpdateCredential(
 			jobName,
