@@ -41,6 +41,7 @@ version information.
 - [Notifications / E-Mail](#notifications--e-mail)
 - [Troubleshooting](#troubleshooting)
     - [Using ingresses locally](#using-ingresses-locally)
+- [Version info](#version-info)
 - [Generate schema.json](#generate-schemajson)
 - [Releasing](#releasing)
     - [Updating the GOP Helm chart](#updating-the-gop-helm-chart)
@@ -714,6 +715,17 @@ Where opening for example http://argocd.localhost in your browser should work.
 
 The `base-domain` parameters lead to URLs in the following schema:  
 `<stage>.<app-name>.<parameter>`, e.g.
+
+## Version info
+
+`gop --version` prints the Git tags (if present), the abbreviated commit hash and the build timestamp, followed by
+copyright and license information.
+
+The `git-commit-id-maven-plugin` provides the Git tags and the abbreviated commit hash during the Maven build.
+Maven provides the build timestamp (`maven.build.timestamp`), while `pom.xml` defines the copyright and license information.
+Maven resource filtering resolves the `versionName` property from `pom.xml` in `src/main/version/version-name.txt`
+and packages the generated resource with the application.
+New commits therefore don't change an already built image: it keeps reporting the commit it was built from.
 
 ## Generate schema.json
 

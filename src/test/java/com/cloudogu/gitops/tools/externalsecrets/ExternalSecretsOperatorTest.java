@@ -18,8 +18,6 @@ import com.cloudogu.gitops.tools.common.ImagePullSecretCreator;
 import com.cloudogu.gitops.utils.AirGappedUtils;
 import com.cloudogu.gitops.utils.CommandExecutorForTest;
 import com.cloudogu.gitops.utils.FileSystemUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -32,6 +30,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -58,7 +60,7 @@ class ExternalSecretsOperatorTest {
 
 	private static final TypeReference<Map<String, Object>> YAML_MAP_TYPE = new TypeReference<>() {
 	};
-	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
+	private static final YAMLMapper YAML_MAPPER = YAMLMapper.builder().build();
 
 	private final Config config = Config.fromMap(Map.of(
 		"application", Map.of("namePrefix", "foo-"),
@@ -151,12 +153,32 @@ class ExternalSecretsOperatorTest {
 		assertThat(bootstrapValues.get("installCRDs")).isEqualTo(true);
 
 		ArgumentCaptor<String> pathCaptor = ArgumentCaptor.forClass(String.class);
-		verify(k8sClient).applyYamlAndWaitForCrds(pathCaptor.capture());
+		verify(k8sClient).createMissingCrdsAndWait(pathCaptor.capture());
+		verify(k8sClient, never()).applyYaml(anyString());
 		String appliedYaml = Files.readString(Path.of(pathCaptor.getValue()));
 		assertThat(appliedYaml)
 			.contains("kind: CustomResourceDefinition")
 			.doesNotContain("kind: ClusterRole")
 			.doesNotContain("kind: ValidatingWebhookConfiguration");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n"})
+	void failsBootstrapWhenRenderedChartContainsNoCrds(String renderedManifests) throws GitAPIException {
+		// Given
+		config.getApplication().setSkipCrds(false);
+		when(helmClient.template(eq("external-secrets"), eq("external-secrets/external-secrets"), any()))
+			.thenReturn(renderedManifests);
+		ExternalSecretsOperator operator = createExternalSecretsOperator();
+		DeploymentContext context = new ContextBuilder(config).build();
+
+		// When / Then
+		assertThatThrownBy(() -> operator.bootstrapCrds(context))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("No CRDs found")
+			.hasMessageContaining("external-secrets");
+		verify(helmClient).template(eq("external-secrets"), eq("external-secrets/external-secrets"), any());
+		verifyNoInteractions(k8sClient);
 	}
 
 	@Test
@@ -173,7 +195,7 @@ class ExternalSecretsOperatorTest {
 		operator.bootstrapCrds(context);
 
 		verify(helmClient, never()).addRepo(anyString(), anyString());
-		verify(k8sClient).applyYamlAndWaitForCrds(anyString());
+		verify(k8sClient).createMissingCrdsAndWait(anyString());
 	}
 
 	@Test
@@ -185,7 +207,22 @@ class ExternalSecretsOperatorTest {
 		operator.bootstrapCrds(context);
 
 		verify(helmClient, never()).template(anyString(), anyString(), any());
-		verify(k8sClient, never()).applyYamlAndWaitForCrds(anyString());
+		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
+	}
+
+	@Test
+	void doesNotBootstrapExternalSecretsCrdsWhenExternalSecretsIsDisabled() throws GitAPIException {
+		// Given
+		config.getFeatures().getSecrets().getExternalSecrets().setActive(false);
+		ExternalSecretsOperator operator = createExternalSecretsOperator();
+		DeploymentContext context = new ContextBuilder(config).build();
+
+		// When
+		operator.bootstrapCrds(context);
+
+		// Then
+		verify(helmClient, never()).template(anyString(), anyString(), any());
+		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
 	}
 
 	@Test
@@ -199,6 +236,7 @@ class ExternalSecretsOperatorTest {
 
 		ArgumentCaptor<String> pathCaptor = ArgumentCaptor.forClass(String.class);
 		verify(k8sClient).applyYaml(pathCaptor.capture());
+		verify(k8sClient, never()).createMissingCrdsAndWait(anyString());
 		String appliedYaml = Files.readString(Path.of(pathCaptor.getValue()));
 		assertThat(appliedYaml)
 			.contains("kind: ClusterRole")
@@ -631,12 +669,12 @@ class ExternalSecretsOperatorTest {
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> renderedVaultAuth(String yaml) throws IOException {
+	private Map<String, Object> renderedVaultAuth(String yaml) {
 		return (Map<String, Object>) renderedVaultProvider(yaml).get("auth");
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> renderedVaultProvider(String yaml) throws IOException {
+	private Map<String, Object> renderedVaultProvider(String yaml) {
 		Map<String, Object> store = YAML_MAPPER.readValue(yaml.split("(?m)^---\\s*$", 2)[0], YAML_MAP_TYPE);
 		Map<String, Object> spec = (Map<String, Object>) store.get("spec");
 		Map<String, Object> provider = (Map<String, Object>) spec.get("provider");

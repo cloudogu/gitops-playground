@@ -14,8 +14,12 @@ import com.cloudogu.gitops.utils.ClusterResourcesCopyFilter;
 import com.cloudogu.gitops.utils.FileSystemUtils;
 import com.cloudogu.gitops.utils.MapUtils;
 import com.cloudogu.gitops.utils.TemplatingEngine;
+import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmissionPolicy;
+import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingAdmissionPolicyBinding;
 import freemarker.template.Configuration;
 import freemarker.template.DefaultObjectWrapperBuilder;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.micronaut.core.annotation.Order;
 import jakarta.inject.Singleton;
 import lombok.Getter;
@@ -25,11 +29,14 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.HttpURLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -52,6 +59,8 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 	// Gateway API CRDs are no longer shipped with chart!
 	private static final String GATEWAY_API_CRD_VERSION = "v1.6.1";
 	private static final String GATEWAY_API_CRD = "https://github.com/kubernetes-sigs/gateway-api/releases/download/" + GATEWAY_API_CRD_VERSION + "/standard-install.yaml";
+	private static final String GATEWAY_GROUP = "gateway.networking.k8s.io";
+	private static final String GATEWAY_ADMISSION_NAME = "safe-upgrades.gateway.networking.k8s.io";
 
 	private static final Pattern CLUSTER_RBAC_KIND = Pattern.compile("(?m)^kind: (ClusterRole|ClusterRoleBinding)\\s*$");
 
@@ -204,16 +213,70 @@ public class Ingress extends AbstractMappedTool<IngressToolConfig> implements Cr
 			return;
 		}
 
-		String crds = GATEWAY_API_CRD;
+		String source = gatewayApiBundleLocation(config);
+		log.debug("Bootstrapping Gateway API CRDs before tool deployment from {}", source);
+		List<HasMetadata> bundle = k8sClient.readYamlResources(source);
+
+		Optional<GatewayApiAdmissionResources> admission = admissionResourcesForFirstInstall(bundle, source);
+		boolean allCreated = k8sClient.createMissingCrdsAndWait(bundle, source);
+		admission.ifPresent(resources -> installAdmissionResources(resources, allCreated));
+	}
+
+	private void installAdmissionResources(GatewayApiAdmissionResources resources, boolean allCreated) {
+		if (!allCreated) {
+			log.info("A Gateway API CRD was created concurrently. Skipping admission protection and continuing deployment.");
+			return;
+		}
+		try {
+			if (!k8sClient.createClusterResource(resources.policy())) {
+				log.info("Gateway API admission policy already exists. Skipping the binding and continuing deployment.");
+				return;
+			}
+			if (!k8sClient.createClusterResource(resources.binding())) {
+				log.info("Gateway API admission binding already exists. Leaving it unchanged and continuing deployment.");
+			}
+		} catch (IllegalStateException exception) {
+			warnOnForbiddenAdmissionAccess(exception);
+		}
+	}
+
+	private Optional<GatewayApiAdmissionResources> admissionResourcesForFirstInstall(List<HasMetadata> bundle, String source) {
+		if (!k8sClient.listCrdsByGroup(GATEWAY_GROUP).isEmpty()) {
+			log.info("Existing Gateway API CRDs found. Leaving admission resources unchanged and continuing deployment.");
+			return Optional.empty();
+		}
+		try {
+			boolean policyExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicy.class, GATEWAY_ADMISSION_NAME);
+			boolean bindingExists = k8sClient.clusterResourceExists(ValidatingAdmissionPolicyBinding.class, GATEWAY_ADMISSION_NAME);
+			if (policyExists || bindingExists) {
+				log.info("Existing Gateway API admission resources found. Leaving the pair unchanged and continuing deployment.");
+				return Optional.empty();
+			}
+		} catch (IllegalStateException exception) {
+			warnOnForbiddenAdmissionAccess(exception);
+			return Optional.empty();
+		}
+		return Optional.of(GatewayApiAdmissionResources.from(bundle, GATEWAY_ADMISSION_NAME, source));
+	}
+
+	private static void warnOnForbiddenAdmissionAccess(IllegalStateException exception) {
+		if (!(exception.getCause() instanceof KubernetesClientException apiError)
+			|| apiError.getCode() != HttpURLConnection.HTTP_FORBIDDEN) {
+			throw exception;
+		}
+		log.warn("Could not fully install optional Gateway API upgrade protection. Continuing deployment. {} ({})",
+			exception.getMessage(), apiError.getMessage());
+	}
+
+	String gatewayApiBundleLocation(IngressToolConfig config) {
 		if (config.airgapped()) {
-			crds = Path.of(
+			return Path.of(
 				config.helm().localHelmChartFolder(),
 				config.helm().chart(),
 				"charts/traefik/crds/gateway-api-standard-install.yaml"
 			).toString();
 		}
 
-		log.debug("Applying Gateway API CRDs before tool deployment from path {}", crds);
-		k8sClient.applyYamlAndWaitForCrds(crds);
+		return GATEWAY_API_CRD;
 	}
 }

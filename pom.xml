@@ -24,10 +24,7 @@
         <!--suppress
         UnresolvedMavenProperty -->
         <!-- git is provided by git-commit-id-maven-plugin -->
-        <versionName>
-            ${git.tags} (${git.commit.id.abbrev},
-            ${maven.build.timestamp})\n${project.licenses[0].comments}\n${project.licenses[0].name}\n${project.licenses[0].url}
-        </versionName>
+        <versionName>${git.tags} (${git.commit.id.abbrev}, ${maven.build.timestamp})\n${project.licenses[0].comments}\n${project.licenses[0].name}\n${project.licenses[0].url}</versionName>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
 
         <okhttpVersion>5.5.1</okhttpVersion>
@@ -123,9 +120,9 @@
     <dependencies>
         <!-- Used by production YAML parsing. -->
         <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
-            <version>2.22.4</version>
+            <version>3.2.4</version>
         </dependency>
 
         <dependency>
@@ -172,7 +169,7 @@
             <artifactId>org.eclipse.jgit</artifactId>
             <!-- JGit is known to cause trouble with GraalVM. So when updating, keep calm and read
             the developers.md#JGit docs -->
-            <version>7.8.0.202609011348-r</version>
+            <version>7.8.1.202611041320-r</version>
         </dependency>
 
         <dependency>
@@ -418,6 +415,22 @@
             <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.5.1</version>
+            </plugin>
+
+            <!-- Maven 3.10.1 skips Micronaut's jar lifecycle mapping. Bind packaging
+                 explicitly and retain default-shade to inherit the parent's transformers. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-shade</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>

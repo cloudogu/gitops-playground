@@ -233,9 +233,11 @@ class ExternalSecretsOperatorToolConfigMapperTest {
 		Config config = configWithExternalSecret();
 		String expectedError = "features.secrets.externalSecrets.vault.auth must configure exactly one of "
 			+ "tokenSecretRef, appRole, or kubernetes";
+		ExternalSecretsOperatorToolConfigMapper mapper = new ExternalSecretsOperatorToolConfigMapper(config);
+		DeploymentContext deploymentContext = context();
 
 		IllegalArgumentException missing = assertThrows(IllegalArgumentException.class,
-			() -> new ExternalSecretsOperatorToolConfigMapper(config).map(context()));
+			() -> mapper.map(deploymentContext));
 		assertThat(missing.getMessage()).isEqualTo(expectedError);
 
 		Config.SecretsSchema.ESOSchema.VaultAuthSchema auth =
@@ -244,7 +246,7 @@ class ExternalSecretsOperatorToolConfigMapperTest {
 		auth.setAppRole(new Config.SecretsSchema.ESOSchema.AppRoleSchema());
 
 		IllegalArgumentException multiple = assertThrows(IllegalArgumentException.class,
-			() -> new ExternalSecretsOperatorToolConfigMapper(config).map(context()));
+			() -> mapper.map(deploymentContext));
 		assertThat(multiple.getMessage()).isEqualTo(expectedError);
 	}
 
@@ -256,8 +258,10 @@ class ExternalSecretsOperatorToolConfigMapperTest {
 		appRole.setRoleId("gop-eso-role-id");
 		config.getFeatures().getSecrets().getExternalSecrets().getVault().getAuth().setAppRole(appRole);
 
+		ExternalSecretsOperatorToolConfigMapper mapper = new ExternalSecretsOperatorToolConfigMapper(config);
+		DeploymentContext deploymentContext = context();
 		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-			() -> new ExternalSecretsOperatorToolConfigMapper(config).map(context()));
+			() -> mapper.map(deploymentContext));
 		assertThat(exception.getMessage())
 			.isEqualTo("features.secrets.externalSecrets.vault.auth.appRole.secretRef.name "
 				+ "must be configured when external Vault secrets are used");
@@ -271,8 +275,10 @@ class ExternalSecretsOperatorToolConfigMapperTest {
 		kubernetes.setRole("gop-eso");
 		config.getFeatures().getSecrets().getExternalSecrets().getVault().getAuth().setKubernetes(kubernetes);
 
+		ExternalSecretsOperatorToolConfigMapper mapper = new ExternalSecretsOperatorToolConfigMapper(config);
+		DeploymentContext deploymentContext = context();
 		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-			() -> new ExternalSecretsOperatorToolConfigMapper(config).map(context()));
+			() -> mapper.map(deploymentContext));
 		assertThat(exception.getMessage())
 			.isEqualTo("features.secrets.externalSecrets.vault.auth.kubernetes.serviceAccountRef.name "
 				+ "must be configured when external Vault secrets are used");
@@ -288,8 +294,10 @@ class ExternalSecretsOperatorToolConfigMapperTest {
 		kubernetes.getServiceAccountRef().setAudiences(List.of(" "));
 		config.getFeatures().getSecrets().getExternalSecrets().getVault().getAuth().setKubernetes(kubernetes);
 
+		ExternalSecretsOperatorToolConfigMapper mapper = new ExternalSecretsOperatorToolConfigMapper(config);
+		DeploymentContext deploymentContext = context();
 		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-			() -> new ExternalSecretsOperatorToolConfigMapper(config).map(context()));
+			() -> mapper.map(deploymentContext));
 		assertThat(exception.getMessage())
 			.isEqualTo("features.secrets.externalSecrets.vault.auth.kubernetes.serviceAccountRef.audiences[] "
 				+ "must be configured when external Vault secrets are used");

@@ -24,10 +24,11 @@ class MapUtilsTest {
 		Map<String, Object> mergedValues = MapUtils.deepMerge(overrides, target);
 
 		// then
-		assertThat(mergedValues).isSameAs(target);
-		assertThat(mergedValues).containsEntry("nested", Map.of(
-			"details", Map.of("existingSetting", true, "additionalSetting", false)
-		));
+		assertThat(mergedValues)
+			.isSameAs(target)
+			.containsEntry("nested", Map.of(
+				"details", Map.of("existingSetting", true, "additionalSetting", false)
+			));
 		assertThat(originalValues).containsEntry("details", Map.of("existingSetting", true));
 	}
 }

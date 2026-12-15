@@ -11,15 +11,15 @@ REGISTRY_DOCKER_BASE_URL=docker:$(echo $REGISTRY_BASE_URL | cut -d: -f2-)
 
 ESO_IMAGE="docker://ghcr.io/external-secrets/external-secrets:v2.11.0"
 VAULT_IMAGE="docker://hashicorp/vault:2.0.4"
-TRAEFIK_IMAGE="docker://docker.io/library/traefik:v3.7.17"
+TRAEFIK_IMAGE="docker://docker.io/library/traefik:v3.7.19"
 
-PROMETHEUS_IMAGE="docker://quay.io/prometheus/prometheus:v3.15.1-distroless"
-PROMETHEUS_OPERATOR_IMAGE="docker://quay.io/prometheus-operator/prometheus-operator:v0.94.2"
-PROMETHEUS_OPERATOR_CONFIG_RELOADER="docker://quay.io/prometheus-operator/prometheus-config-reloader:v0.94.2"
-GRAFANA_IMAGE="docker://docker.io/grafana/grafana:13.2.2-distroless"
-K8S_SIDECAR="docker://quay.io/kiwigrid/k8s-sidecar:2.11.2"
+PROMETHEUS_IMAGE="docker://quay.io/prometheus/prometheus:v3.16.0-distroless"
+PROMETHEUS_OPERATOR_IMAGE="docker://quay.io/prometheus-operator/prometheus-operator:v0.95.2"
+PROMETHEUS_OPERATOR_CONFIG_RELOADER="docker://quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2"
+GRAFANA_IMAGE="docker://docker.io/grafana/grafana:13.3.1-distroless"
+K8S_SIDECAR="docker://quay.io/kiwigrid/k8s-sidecar:2.14.3"
 
-JENKINS_IMAGE_TAG="5.9.68"
+JENKINS_IMAGE_TAG="5.13.3"
 SCM_MANAGER_IMAGE_TAG="3.12.1"
 JENKINS_IMAGE="docker://ghcr.io/cloudogu/jenkins-helm:${JENKINS_IMAGE_TAG}"
 SCM_MANAGER_IMAGE="docker://docker.io/scmmanager/scm-manager:${SCM_MANAGER_IMAGE_TAG}"
@@ -78,7 +78,7 @@ if [[ -n $HARBOR ]]; then
     # When updating the container image versions note that all images of a chart are listed at artifact hub on the right hand side under "Containers Images"
     skopeo copy $ESO_IMAGE --dest-creds Proxy:Proxy12345 --dest-tls-verify=false  $REGISTRY_DOCKER_BASE_URL/proxy/external-secrets
     skopeo copy $VAULT_IMAGE --dest-creds Proxy:Proxy12345 --dest-tls-verify=false  $REGISTRY_DOCKER_BASE_URL/proxy/vault
-    skopeo copy $TRAEFIK_IMAGE --dest-creds Proxy:Proxy12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/proxy/traefik:v3.7.17
+    skopeo copy $TRAEFIK_IMAGE --dest-creds Proxy:Proxy12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/proxy/traefik:v3.7.19
 
     # Monitoring
     skopeo copy $PROMETHEUS_IMAGE --dest-creds Proxy:Proxy12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/proxy/prometheus
@@ -109,7 +109,7 @@ fi
 # When updating the container image versions note that all images of a chart are listed at artifact hub on the right hand side under "Containers Images"
 skopeo copy $ESO_IMAGE --dest-creds admin:Harbor12345 --dest-tls-verify=false  $REGISTRY_DOCKER_BASE_URL/library/external-secrets
 skopeo copy $VAULT_IMAGE --dest-creds admin:Harbor12345 --dest-tls-verify=false  $REGISTRY_DOCKER_BASE_URL/library/vault
-skopeo copy $TRAEFIK_IMAGE --dest-creds admin:Harbor12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/library/traefik:v3.7.17
+skopeo copy $TRAEFIK_IMAGE --dest-creds admin:Harbor12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/library/traefik:v3.7.19
 
 # Monitoring
 skopeo copy $PROMETHEUS_IMAGE --dest-creds admin:Harbor12345 --dest-tls-verify=false $REGISTRY_DOCKER_BASE_URL/library/prometheus

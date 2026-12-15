@@ -90,7 +90,7 @@ All options can be set via a [config file](./configuration.schema.json). Most op
 | - | `jenkins.helm.values` | Map | `{}` | Helm values of the chart, allows overriding defaults and setting values that are not exposed as explicit configuration |
 | - | `jenkins.helm.chart` | String | `jenkins` | Name of the Helm chart |
 | - | `jenkins.helm.repoURL` | String | `https://charts.jenkins.io` | Repository url from which the Helm chart should be obtained |
-| - | `jenkins.helm.version` | String | `5.9.68` | The version of the Helm chart to be installed |
+| - | `jenkins.helm.version` | String | `5.13.3` | The version of the Helm chart to be installed |
 | `--jenkins-namespace` | `jenkins.namespace` | String | `jenkins` | Optional defines the kubernetes namespace for Jenkins. |
 
 ## Multi Tenant
@@ -166,13 +166,13 @@ The configured GitLab credentials are currently used both for GOP API provisioni
 
 | CLI | Config key | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `--config-file` | `application.configFiles` | List&lt;String&gt; | `[]` | - |
-| `--config-map` | `application.configMaps` | List&lt;String&gt; | `[]` | - |
-| `-d`, `--debug` | `application.debug` | Boolean | `false` | - |
-| `-x`, `--trace` | `application.trace` | Boolean | `false` | - |
-| `--output-config-file` | `application.outputConfigFile` | Boolean | `false` | - |
-| `-v`, `--version` | `application.versionInfoRequested` | Boolean | `false` | - |
-| `-h`, `--help` | `application.usageHelpRequested` | Boolean | `false` | - |
+| `--config-file` | `application.configFiles` | List&lt;String&gt; | `[]` | Config file for the application |
+| `--config-map` | `application.configMaps` | List&lt;String&gt; | `[]` | Kubernetes configuration map. Should contain a key `config.yaml`. |
+| `-d`, `--debug` | `application.debug` | Boolean | `false` | Debug output |
+| `-x`, `--trace` | `application.trace` | Boolean | `false` | Debug + Show each command executed (set -x) |
+| `--output-config-file` | `application.outputConfigFile` | Boolean | `false` | Output current config as config file as much as possible |
+| `-v`, `--version` | `application.versionInfoRequested` | Boolean | `false` | Display version, build, and license information |
+| `-h`, `--help` | `application.usageHelpRequested` | Boolean | `false` | Display this help message |
 | `--insecure` | `application.insecure` | Boolean | `false` | Sets insecure-mode in cURL which skips cert validation |
 | `--openshift` | `application.openshift` | Boolean | `false` | When set, openshift specific resources and configurations are applied |
 | `--username` | `application.username` | String | `admin` | Set initial admin username |
@@ -367,7 +367,7 @@ Configuration of optional tools supported by gitops-playground.
 | - | `features.ingress.helm.values` | Map | `{}` | Helm values of the chart, allows overriding defaults and setting values that are not exposed as explicit configuration |
 | - | `features.ingress.helm.chart` | String | `traefik` | Name of the Helm chart |
 | - | `features.ingress.helm.repoURL` | String | `https://traefik.github.io/charts` | Repository url from which the Helm chart should be obtained |
-| - | `features.ingress.helm.version` | String | `42.3.0` | The version of the Helm chart to be installed |
+| - | `features.ingress.helm.version` | String | `42.4.1` | The version of the Helm chart to be installed |
 | `--ingress-namespace` | `features.ingress.ingressNamespace` | String | `ingress` | Optional defines the kubernetes namespace for Ingress Controller |
 
 ### Tool: Cert Manager
