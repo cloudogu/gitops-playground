@@ -87,6 +87,8 @@ class AllowlistFreemarkerObjectWrapperTest {
 			<#assign imageObject = DockerImageParser.parse('test:latest')>
 			<#assign staticsTests=statics['java.lang.Math']>
 			<#assign number = staticsTests.round(3.14)>
+			image: ${imageObject.tag}
+			number: ${number}
 			""";
 
 		Map<String, Object> model = Map.of(
@@ -99,6 +101,9 @@ class AllowlistFreemarkerObjectWrapperTest {
 		File tempInputFile = File.createTempFile("test", ".ftl.yaml");
 		Files.writeString(tempInputFile.toPath(), templateText);
 
-		new TemplatingEngine().replaceTemplates(tempInputFile, model);
+		String result = new TemplatingEngine().template(tempInputFile, model);
+
+		assertTrue(result.contains("image: latest"), "Rendered template should contain the parsed image tag");
+		assertTrue(result.contains("number: 3"), "Rendered template should contain the rounded number");
 	}
 }

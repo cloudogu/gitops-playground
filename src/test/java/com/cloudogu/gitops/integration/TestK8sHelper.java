@@ -191,6 +191,8 @@ public class TestK8sHelper {
 	 * Checks the current Kubernetes state once and verifies that every matching pod is running.
 	 * Use a waitFor... variant when the tested resource may still be rolling out.
 	 *
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
+	 *
 	 * @param namespace namespace
 	 */
 	public static boolean checkAllPodsRunningInNamespace(String namespace) {
@@ -200,6 +202,8 @@ public class TestK8sHelper {
 	/**
 	 * Checks the current Kubernetes state once and verifies that every matching pod is running.
 	 * Use a waitFor... variant when the tested resource may still be rolling out.
+	 *
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 *
 	 * @param namespace         namespace
 	 * @param podNameStartsWith optional pod name prefix. Empty string matches all pods in the namespace.
@@ -233,6 +237,8 @@ public class TestK8sHelper {
 	/**
 	 * Checks the current Kubernetes state once and verifies that every container of every matching pod is ready.
 	 * Use a waitFor... variant when the tested resource may still be rolling out.
+	 *
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 *
 	 * @param namespace         namespace
 	 * @param podNameStartsWith pod name prefix
@@ -290,6 +296,7 @@ public class TestK8sHelper {
 
 	/**
 	 * Waits until at least one matching pod exists and all of its containers are ready.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean waitForAllPodContainersReadyInNamespace(String namespace, String podNameStartsWith) {
 		Polling.untilAsserted(
@@ -306,6 +313,7 @@ public class TestK8sHelper {
 
 	/**
 	 * Waits until at least one matching pod exists and all matching pods are running.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean waitForAllPodsRunningInNamespace(
 		String namespace,
@@ -324,6 +332,7 @@ public class TestK8sHelper {
 	/**
 	 * Checks the current Kubernetes state once and verifies one running pod for each expected name prefix.
 	 * Extra pods in the namespace are ignored, which keeps the check stable during rollouts.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean checkPodPrefixesRunningInNamespace(String namespace, List<String> expectedPodPrefixes) {
 		try (KubernetesClient client = new KubernetesClientBuilder().build()) {
@@ -413,6 +422,7 @@ public class TestK8sHelper {
 	/**
 	 * Checks the current Kubernetes state once using named pod matchers.
 	 * Use this when simple prefixes are ambiguous, for example when one pod name is a prefix of another.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean checkPodsMatchingRunningInNamespace(
 		String namespace,
@@ -504,6 +514,7 @@ public class TestK8sHelper {
 
 	/**
 	 * Checks the current Kubernetes state once and verifies that all expected namespaces exist.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean checkNamespacesExist(List<String> expectedNamespaces) {
 		try (KubernetesClient client = new KubernetesClientBuilder().build()) {
@@ -537,6 +548,7 @@ public class TestK8sHelper {
 
 	/**
 	 * Waits until all expected namespaces exist.
+	 * Counts as an assertion for Sonar S2699 (customAssertionMethods: waitFor*, check*)
 	 */
 	public static boolean waitForNamespaces(
 		List<String> expectedNamespaces,
