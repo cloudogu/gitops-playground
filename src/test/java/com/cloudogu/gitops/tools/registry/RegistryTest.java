@@ -75,6 +75,9 @@ class RegistryTest {
 		Map<?, ?> service = (Map<?, ?>) actualYaml.get("service");
 		assertThat(service.get("nodePort")).isEqualTo(DEFAULT_REGISTRY_PORT);
 		assertThat(service.get("type")).isEqualTo("NodePort");
+		assertThat(actualYaml)
+			.containsEntry("persistence", Map.of("enabled", true))
+			.containsEntry("updateStrategy", Map.of("type", "Recreate"));
 
 		verify(deployer).deployFeature(
 			anyString(),
