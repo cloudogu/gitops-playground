@@ -120,6 +120,46 @@ class GitopsPlaygroundCliTest {
 	}
 
 	@Test
+	void booleanFlagWithoutValueKeepsValueFromProfile() {
+		ReturnCode status = cli.run(new String[]{"--profile=operator-minimal", "--monitoring", "--yes"});
+
+		assertThat(status).isEqualTo(ReturnCode.SUCCESS);
+		assertThat(cli.lastSchema.getFeatures().getMonitoring().getActive()).isTrue();
+		assertThat(cli.lastSchema.getApplication().getYes()).isTrue();
+	}
+
+	@Test
+	void booleanFlagWithoutValueEnablesValueNotSetInProfile() {
+		ReturnCode status = cli.run(new String[]{"--profile=operator-minimal", "--ingress"});
+
+		assertThat(status).isEqualTo(ReturnCode.SUCCESS);
+		assertThat(cli.lastSchema.getFeatures().getIngress().getActive()).isTrue();
+	}
+
+	@Test
+	void booleanFlagWithoutValueKeepsValueFromConfigFile() throws IOException {
+		File configFile = File.createTempFile("gop", ".yaml");
+		configFile.deleteOnExit();
+		java.nio.file.Files.writeString(
+			configFile.toPath(),
+			toYaml(Map.of("features", Map.of("ingress", Map.of("active", true))))
+		);
+
+		cli.run(new String[]{"--config-file=" + configFile, "--ingress", "--yes"});
+
+		assertThat(cli.lastSchema.getFeatures().getIngress().getActive()).isTrue();
+	}
+
+	@Test
+	void booleanFlagWithExplicitValueOverwritesProfile() {
+		cli.run(new String[]{"--profile=operator-minimal", "--monitoring=false"});
+		assertThat(cli.lastSchema.getFeatures().getMonitoring().getActive()).isFalse();
+
+		cli.run(new String[]{"--profile=operator-minimal", "--monitoring=true"});
+		assertThat(cli.lastSchema.getFeatures().getMonitoring().getActive()).isTrue();
+	}
+
+	@Test
 	void outputsConfigFile() {
 		ReturnCode status = cli.run(new String[]{"--output-config-file"});
 
