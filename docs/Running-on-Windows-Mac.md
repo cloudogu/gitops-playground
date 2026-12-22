@@ -6,7 +6,7 @@
 
 ## Mac and Windows WSL
 
-On macOS and when using the Windows Subsystem Linux on Windows (WSL), you can just run our [TL;DR command](../README.md#tldr) after installing Docker.
+On macOS and when using the Windows Subsystem Linux on Windows (WSL), you can just run our [TL;DR command](Overview.md#tldr) after installing Docker.
 
 For Windows, we recommend using [Windows Subsystem for Linux version 2](https://learn.microsoft.com/en-us/windows/wsl/install#install-wsl-command) (WSL2) with a [native installation of Docker Engine](https://docs.docker.com/engine/install/), because it's easier to set up and less prone to errors.
 

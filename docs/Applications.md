@@ -343,12 +343,12 @@ With these, the applications are made available as subdomains of `base-url`.
 For example, `--base-url=http://localhost` leads to 
 http://staging.petclinic-plain.petclinic.localhost/.
 
-The `.petlinic.` part can be overridden using
-`--petclinic-base-domain` (for the petlinic examples/exercises), or 
+The `.petclinic.` part can be overridden using
+`--petclinic-base-domain` (for the petclinic examples/exercises), or 
 
 #### PetClinic with plain k8s resources
 
-[Jenkinsfile](https://github.com/cloudogu/gitops-examples/example-apps-via-content-loader/argocd/petclinic-plain/Jenkinsfile.ftl) for `plain` deployment
+[Jenkinsfile](https://github.com/cloudogu/gitops-examples/blob/main/example-apps-via-content-loader/argocd/petclinic-plain/Jenkinsfile.ftl) for `plain` deployment
 
 * Staging: http://staging.petclinic-plain.petclinic.localhost/
 * Production: http://production.petclinic-plain.petclinic.localhost/  
@@ -356,7 +356,7 @@ The `.petlinic.` part can be overridden using
 
 #### PetClinic with helm
 
-[Jenkinsfile](https://github.com/cloudogu/gitops-examples/example-apps-via-content-loader/argocd/petclinic-helm/Jenkinsfile.ftl) for `helm` deployment
+[Jenkinsfile](https://github.com/cloudogu/gitops-examples/blob/main/example-apps-via-content-loader/argocd/petclinic-helm/Jenkinsfile.ftl) for `helm` deployment
 
 * Staging: http://staging.petclinic-helm.petclinic.localhost/
 * Production: http://production.petclinic-helm.petclinic.localhost/  
