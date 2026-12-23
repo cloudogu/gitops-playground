@@ -103,6 +103,14 @@ public class Registry extends AbstractMappedTool<RegistryToolConfig> {
 		service.put("nodePort", toolConfig().bootstrapNodePort());
 		service.put("type", "NodePort");
 		addHelmValuesData("service", service);
+
+		/*
+		 * Keep pushed images across pod replacements. The chart re-rolls the deployment whenever it is
+		 * re-rendered (random haSharedSecret), which wiped the default emptyDir while Jenkins was pushing.
+		 * Recreate avoids two pods competing for the ReadWriteOnce volume during a rollout.
+		 */
+		addHelmValuesData("persistence", Map.of("enabled", true));
+		addHelmValuesData("updateStrategy", Map.of("type", "Recreate"));
 	}
 
 	private void prepareRegistryNetworkPolicy(GitRepo clusterResourcesRepo) {
