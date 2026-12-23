@@ -292,7 +292,7 @@ public class Config {
 		@JsonPropertyDescription(CONTENT_HELM_RELEASES_DESCRIPTION)
 		private List<HelmReleaseSchema> helmReleases = new ArrayList<>();
 
-		@Option(names = {"--content-whitelist"}, description = CONTENT_STATICSWHITELIST_ENABLED_DESCRIPTION)
+		@Option(names = {"--content-whitelist"}, description = CONTENT_STATICSWHITELIST_ENABLED_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(CONTENT_STATICSWHITELIST_ENABLED_DESCRIPTION)
 		private Boolean useWhitelist = false;
 
@@ -402,7 +402,7 @@ public class Config {
 		private Boolean internal = true;
 		private Boolean twoRegistries = false;
 
-		@Option(names = {"--registry"}, description = REGISTRY_ENABLE_DESCRIPTION)
+		@Option(names = {"--registry"}, description = REGISTRY_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(REGISTRY_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
@@ -459,7 +459,7 @@ public class Config {
 		@JsonPropertyDescription(KUBERNETES_SECRET_CREDENTIALS_DESCRIPTION)
 		private Credentials readOnlyCredentials;
 
-		@Option(names = {"--create-image-pull-secrets"}, description = REGISTRY_CREATE_IMAGE_PULL_SECRETS_DESCRIPTION)
+		@Option(names = {"--create-image-pull-secrets"}, description = REGISTRY_CREATE_IMAGE_PULL_SECRETS_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(REGISTRY_CREATE_IMAGE_PULL_SECRETS_DESCRIPTION)
 		private Boolean createImagePullSecrets = false;
 
@@ -488,15 +488,15 @@ public class Config {
 		private String internalBashImage = "bash:5";
 		private String internalDockerClientVersion = "27.1.2";
 
-		@Option(names = {"--jenkins"}, description = JENKINS_ENABLE_DESCRIPTION)
+		@Option(names = {"--jenkins"}, description = JENKINS_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(JENKINS_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
-		@Option(names = {"--jenkins-skip-restart"}, description = JENKINS_SKIP_RESTART_DESCRIPTION)
+		@Option(names = {"--jenkins-skip-restart"}, description = JENKINS_SKIP_RESTART_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(JENKINS_SKIP_RESTART_DESCRIPTION)
 		private Boolean skipRestart = false;
 
-		@Option(names = {"--jenkins-skip-plugins"}, description = JENKINS_SKIP_PLUGINS_DESCRIPTION)
+		@Option(names = {"--jenkins-skip-plugins"}, description = JENKINS_SKIP_PLUGINS_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(JENKINS_SKIP_PLUGINS_DESCRIPTION)
 		private Boolean skipPlugins = false;
 
@@ -593,11 +593,11 @@ public class Config {
 		@Option(names = {"-h", "--help"}, usageHelp = true, description = "Display this help message")
 		private Boolean usageHelpRequested = false;
 
-		@Option(names = {"--insecure"}, description = INSECURE_DESCRIPTION)
+		@Option(names = {"--insecure"}, description = INSECURE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(INSECURE_DESCRIPTION)
 		private Boolean insecure = false;
 
-		@Option(names = {"--openshift"}, description = OPENSHIFT_DESCRIPTION)
+		@Option(names = {"--openshift"}, description = OPENSHIFT_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(OPENSHIFT_DESCRIPTION)
 		private Boolean openshift = false;
 
@@ -612,7 +612,7 @@ public class Config {
 		@JsonPropertyDescription(KUBERNETES_SECRET_CREDENTIALS_DESCRIPTION)
 		private Credentials credentials;
 
-		@Option(names = {"-y", "--yes"}, description = PIPE_YES_DESCRIPTION)
+		@Option(names = {"-y", "--yes"}, description = PIPE_YES_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(PIPE_YES_DESCRIPTION)
 		private Boolean yes = false;
 
@@ -620,11 +620,11 @@ public class Config {
 		@JsonPropertyDescription(NAME_PREFIX_DESCRIPTION)
 		private String namePrefix = "";
 
-		@Option(names = {"--destroy"}, description = DESTROY_DESCRIPTION)
+		@Option(names = {"--destroy"}, description = DESTROY_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(DESTROY_DESCRIPTION)
 		private Boolean destroy = false;
 
-		@Option(names = {"--pod-resources"}, description = POD_RESOURCES_DESCRIPTION)
+		@Option(names = {"--pod-resources"}, description = POD_RESOURCES_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(POD_RESOURCES_DESCRIPTION)
 		private Boolean podResources = false;
 
@@ -640,30 +640,30 @@ public class Config {
 		@JsonPropertyDescription(BASE_URL_DESCRIPTION)
 		private String baseUrl = "";
 
-		@Option(names = {"--url-separator-hyphen"}, description = URL_SEPARATOR_HYPHEN_DESCRIPTION)
+		@Option(names = {"--url-separator-hyphen"}, description = URL_SEPARATOR_HYPHEN_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(URL_SEPARATOR_HYPHEN_DESCRIPTION)
 		private Boolean urlSeparatorHyphen = false;
 
-		@Option(names = {"--mirror-repos"}, description = MIRROR_REPOS_DESCRIPTION)
+		@Option(names = {"--mirror-repos"}, description = MIRROR_REPOS_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(MIRROR_REPOS_DESCRIPTION)
 		private Boolean mirrorRepos = false;
 
-		@Option(names = {"--skip-crds"}, description = SKIP_CRDS_DESCRIPTION)
+		@Option(names = {"--skip-crds"}, description = SKIP_CRDS_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(SKIP_CRDS_DESCRIPTION)
 		private Boolean skipCrds = false;
 
-		@Option(names = {"--namespace-isolation"}, description = NAMESPACE_ISOLATION_DESCRIPTION)
+		@Option(names = {"--namespace-isolation"}, description = NAMESPACE_ISOLATION_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(NAMESPACE_ISOLATION_DESCRIPTION)
 		private Boolean namespaceIsolation = false;
 
-		@Option(names = {"--netpols"}, description = NETPOLS_DESCRIPTION)
+		@Option(names = {"--netpols"}, description = NETPOLS_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(NETPOLS_DESCRIPTION)
 		private Boolean netpols = false;
 
 		@JsonPropertyDescription(NETWORK_POLICIES_DESCRIPTION)
 		private NetworkPoliciesSchema networkPolicies = new NetworkPoliciesSchema();
 
-		@Option(names = {"--cluster-admin"}, description = CLUSTER_ADMIN_DESCRIPTION)
+		@Option(names = {"--cluster-admin"}, description = CLUSTER_ADMIN_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(CLUSTER_ADMIN_DESCRIPTION)
 		private Boolean clusterAdmin = false;
 
@@ -780,11 +780,11 @@ public class Config {
 	public static class ArgoCDSchema {
 		private Boolean configOnly = false;
 
-		@Option(names = {"--argocd"}, description = ARGOCD_ENABLE_DESCRIPTION)
+		@Option(names = {"--argocd"}, description = ARGOCD_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(ARGOCD_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
-		@Option(names = {"--argocd-operator"}, description = ARGOCD_OPERATOR_DESCRIPTION)
+		@Option(names = {"--argocd-operator"}, description = ARGOCD_OPERATOR_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(ARGOCD_OPERATOR_DESCRIPTION)
 		private Boolean operator = false;
 
@@ -851,7 +851,7 @@ public class Config {
 	@Getter
 	@Setter
 	public static class MonitoringSchema {
-		@Option(names = {"--metrics", "--monitoring"}, description = MONITORING_ENABLE_DESCRIPTION)
+		@Option(names = {"--metrics", "--monitoring"}, description = MONITORING_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(MONITORING_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
@@ -930,7 +930,7 @@ public class Config {
 		@Getter
 		@Setter
 		public static class ESOSchema {
-			@Option(names = {"--external-secrets"}, description = ESO_ENABLE_DESCRIPTION)
+			@Option(names = {"--external-secrets"}, description = ESO_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 			@JsonPropertyDescription(ESO_ENABLE_DESCRIPTION)
 			private Boolean active = false;
 
@@ -1174,7 +1174,7 @@ public class Config {
 	@Getter
 	@Setter
 	public static class IngressSchema {
-		@Option(names = {"--ingress"}, description = INGRESS_ENABLE_DESCRIPTION)
+		@Option(names = {"--ingress"}, description = INGRESS_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(INGRESS_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
@@ -1206,7 +1206,7 @@ public class Config {
 	@Getter
 	@Setter
 	public static class CertManagerSchema {
-		@Option(names = {"--cert-manager"}, description = CERTMANAGER_ENABLE_DESCRIPTION)
+		@Option(names = {"--cert-manager"}, description = CERTMANAGER_ENABLE_DESCRIPTION, arity = "0..1", fallbackValue = "true")
 		@JsonPropertyDescription(CERTMANAGER_ENABLE_DESCRIPTION)
 		private Boolean active = false;
 
