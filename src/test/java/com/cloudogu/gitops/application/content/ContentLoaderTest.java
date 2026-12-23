@@ -727,14 +727,14 @@ class ContentLoaderTest {
 			})
 		));
 
-		scmmApiClient.mockRepoApiBehaviour();
+		GitRepo targetRepo = scmmRepoProvider.create("common/repo", scmManagerMock);
+		scmManagerMock.initOnceRepo(targetRepo.getRepoTarget());
 		install(createContent(config), config);
 
 		try (Git git = cloneRepo("common/repo", tmpDir)) {
 			assertThat(new File(tmpDir, "README.md")).exists().isFile();
 			git.fetch().setRefSpecs("refs/*:refs/*").call();
-			assertBranch(git, "main");
-			assertBranch(git, "someBranch");
+			assertOnlyBranch(git, "main");
 			assertNoTags(git);
 		}
 	}
