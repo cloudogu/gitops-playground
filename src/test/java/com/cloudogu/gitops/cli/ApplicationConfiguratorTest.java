@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ApplicationConfiguratorTest {
@@ -372,8 +373,7 @@ class ApplicationConfiguratorTest {
 		testConfig.getApplication().setMirrorRepos(false);
 		testConfig.getApplication().setLocalHelmChartFolder("");
 
-		applicationConfigurator.initConfig(testConfig);
-		// no exceptions means success
+		assertDoesNotThrow(() -> applicationConfigurator.initConfig(testConfig));
 	}
 
 	@Test
@@ -518,8 +518,7 @@ class ApplicationConfiguratorTest {
 			Map.of("name", "ENV_VAR_2", "value", "value2")
 		));
 
-		// No exception should be thrown
-		applicationConfigurator.initConfig(testConfig);
+		assertDoesNotThrow(() -> applicationConfigurator.initConfig(testConfig));
 	}
 
 	@Test
@@ -590,10 +589,9 @@ class ApplicationConfiguratorTest {
 	void validateEnvConfigAllowsEmptyEnvList() {
 		testConfig.getFeatures().getArgocd().setOperator(true);
 		testConfig.getFeatures().getArgocd().setResourceInclusionsCluster("https://100.125.0.1:443");
-		testConfig.getFeatures().getArgocd().getEnv();
+		testConfig.getFeatures().getArgocd().setEnv(List.of());
 
-		// No exception should be thrown
-		applicationConfigurator.initConfig(testConfig);
+		assertDoesNotThrow(() -> applicationConfigurator.initConfig(testConfig));
 	}
 
 	@Test
@@ -604,8 +602,7 @@ class ApplicationConfiguratorTest {
 			Map.of("value", "value2")
 		));
 
-		// No exception should be thrown
-		applicationConfigurator.initConfig(testConfig);
+		assertDoesNotThrow(() -> applicationConfigurator.initConfig(testConfig));
 	}
 
 	@Test
