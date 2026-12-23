@@ -66,6 +66,21 @@ public class GenerateJsonSchema {
 		md.append("All options can be set via a [config file](./configuration.schema.json). ");
 		md.append("Most options are also available as CLI parameters.\n\n");
 
+		md.append("## Configuration precedence\n");
+		md.append("\n");
+		md.append("You can configure GOP using CLI parameters, a config file (`--config-file`) ");
+		md.append("and/or a config map (`--config-map`). Config file and config map use the same format.\n");
+		md.append("\n");
+		md.append("If an option is set in several places, the following order applies (highest to lowest):\n");
+		md.append("\n");
+		md.append("1. Command-line parameters\n");
+		md.append("2. Configuration files (`--config-file`)\n");
+		md.append("3. Config maps (`--config-map`)\n");
+		md.append("\n");
+		md.append("That is, if you pass a parameter via CLI, it overwrites the corresponding value ");
+		md.append("in the config file or config map.\n");
+		md.append("\n");
+
 		List<Field> topFields = schemaFields(Config.class).stream()
 														  .filter(field -> !Set.of("features", "stages")
 																			   .contains(field.getName()))

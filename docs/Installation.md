@@ -1,4 +1,6 @@
-## Installation
+# Installation
+
+To try GOP on a local cluster with a single command, see [TL;DR](Overview.md#tldr).
 
 There a several options for running the GitOps playground
 
@@ -17,12 +19,12 @@ Note that running Jenkins inside the cluster is meant for demo purposes only. Th
 scenario with the Cloudogu EcoSystem (CES). Here better security and build performance is achieved using ephemeral
 Jenkins build agents spawned in the cloud.
 
-### Overview
+## Overview
 | Playground on local machine                                                | Production environment with Cloudogu EcoSystem                                       |
 |----------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
 | [![Playground on local machine](./images/gitops-playground-local.drawio.svg)](https://cdn.jsdelivr.net/gh/cloudogu/gitops-playground@main/docs/images/gitops-playground-local.drawio.svg "View full size") | [![A possible production environment](./images/gitops-playground-production.drawio.svg)](https://cdn.jsdelivr.net/gh/cloudogu/gitops-playground@main/docs/images/gitops-playground-production.drawio.svg "View full size") |
 
-### Create Cluster
+## Create Cluster
 
 You can apply the GitOps playground to 
 
@@ -56,7 +58,7 @@ For example:
 }
 ```
 
-### Apply playground
+## Apply playground
 
 You can apply the playground to your cluster using our container image `ghcr.io/cloudogu/gitops-playground`.  
 On success, the container prints a little intro on how to get started with the GitOps playground.
@@ -68,7 +70,7 @@ There are several options for running the container:
 
 All options offer the same parameters, see [Configuration.md](./Configuration.md).
 
-#### Apply via Docker (local cluster)
+### Apply via Docker (local cluster)
 
 When connecting to k3d it is easiest to apply the playground via a local container in the host network and pass
 k3d's kubeconfig.
@@ -96,7 +98,7 @@ docker exec -it \
   bash -c -- 'tail -f  -n +1 /tmp/playground-log-*'
 ```
 
-#### Apply via kubectl (remote cluster)
+### Apply via kubectl (remote cluster)
 
 For remote clusters it is easiest to apply the playground via kubectl.
 You can find info on how to install kubectl [here](https://kubernetes.io/docs/tasks/tools/#kubectl).
@@ -123,3 +125,7 @@ kubectl delete clusterrolebinding/gitops-playground-job-executer \
 
 In general `docker run` should work here as well. But GKE, for example, uses gcloud and python in their kubeconfig.
 Running inside the cluster avoids these kinds of issues.
+
+## Uninstall
+
+To remove GOP, see [Uninstall](Uninstall.md).
