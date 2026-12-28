@@ -13,7 +13,9 @@ import okhttp3.OkHttpClient;
 import okhttp3.logging.HttpLoggingInterceptor;
 import org.slf4j.LoggerFactory;
 
+import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
@@ -37,7 +39,12 @@ public class HttpClientFactory {
 		if (Boolean.TRUE.equals(isInsecure)) {
 			InsecureSslContext context = insecureSslContext();
 			builder.sslSocketFactory(context.getSocketFactory(), context.getTrustManager());
-			builder.hostnameVerifier((hostname, session) -> true);
+			builder.hostnameVerifier(new HostnameVerifier() {
+				@Override
+				public boolean verify(String requestedHost, SSLSession remoteServerSession) {
+					return true;  // Noncompliant
+				}
+			});
 		}
 
 		return builder.build();
@@ -53,7 +60,12 @@ public class HttpClientFactory {
 		if (config.getApplication().getInsecure()) {
 			InsecureSslContext sslContext = insecureSslContext();
 			builder.sslSocketFactory(sslContext.getSocketFactory(), sslContext.getTrustManager());
-			builder.hostnameVerifier((hostname, session) -> true);
+			builder.hostnameVerifier(new HostnameVerifier() {
+				@Override
+				public boolean verify(String requestedHost, SSLSession remoteServerSession) {
+					return true;  // Noncompliant
+				}
+			});
 		}
 
 		return builder.build();
