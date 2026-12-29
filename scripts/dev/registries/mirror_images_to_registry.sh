@@ -20,7 +20,7 @@ GRAFANA_IMAGE="docker://docker.io/grafana/grafana:13.3.1-distroless"
 K8S_SIDECAR="docker://quay.io/kiwigrid/k8s-sidecar:2.14.3"
 
 JENKINS_IMAGE_TAG="5.13.3"
-SCM_MANAGER_IMAGE_TAG="3.12.1"
+SCM_MANAGER_IMAGE_TAG="3.12.6"
 JENKINS_IMAGE="docker://ghcr.io/cloudogu/jenkins-helm:${JENKINS_IMAGE_TAG}"
 SCM_MANAGER_IMAGE="docker://docker.io/scmmanager/scm-manager:${SCM_MANAGER_IMAGE_TAG}"
 
