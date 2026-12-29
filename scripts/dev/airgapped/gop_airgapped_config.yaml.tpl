@@ -33,7 +33,7 @@ features:
         image:
           registry: "<address>"
           repository: "library/traefik"
-          tag: "v3.7.19"
+          tag: "v3.8.3"
   certManager:
     active: true
     helm:
