@@ -403,7 +403,7 @@ class GitopsPlaygroundCliTest {
 		assertThat(myConfig.getFeatures().getSecrets().getExternalSecrets().getHelm().getChart()).isEqualTo("my-secrets");
 		assertThat(myConfig.getFeatures().getSecrets().getExternalSecrets().getHelm().getRepoURL())
 			.isEqualTo("https://charts.external-secrets.io");
-		assertThat(myConfig.getFeatures().getSecrets().getExternalSecrets().getHelm().getVersion()).isEqualTo("2.14.0");
+		assertThat(myConfig.getFeatures().getSecrets().getExternalSecrets().getHelm().getVersion()).isEqualTo("3.0.0");
 
 		assertThat(myConfig.getFeatures().getSecrets().getVault().getHelm().getChart()).isEqualTo("vault");
 		assertThat(myConfig.getFeatures().getSecrets().getVault().getHelm().getRepoURL())

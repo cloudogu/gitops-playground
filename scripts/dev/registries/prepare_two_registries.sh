@@ -99,6 +99,8 @@ features:
     externalSecrets:
       helm:
         image: "localhost:30000/proxy/external-secrets:latest"
+        certControllerImage: "localhost:30000/proxy/external-secrets:latest"
+        webhookImage: "localhost:30000/proxy/external-secrets:latest"
     vault:
       helm:
         image: "localhost:30000/proxy/vault:latest"
