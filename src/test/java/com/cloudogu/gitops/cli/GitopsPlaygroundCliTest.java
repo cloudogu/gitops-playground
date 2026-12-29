@@ -385,7 +385,7 @@ class GitopsPlaygroundCliTest {
 		assertThat(myConfig.getScm().getScmManager().getHelm().getChart()).isEqualTo("scm-manager");
 		assertThat(myConfig.getScm().getScmManager().getHelm().getRepoURL())
 			.isEqualTo("https://packages.scm-manager.org/repository/helm-v2-releases/");
-		assertThat(myConfig.getScm().getScmManager().getHelm().getVersion()).isEqualTo("3.12.2");
+		assertThat(myConfig.getScm().getScmManager().getHelm().getVersion()).isEqualTo("3.12.6");
 		assertThat(myConfig.getScm().getScmManager().getHelm().getValues().get("initialDelaySeconds"))
 			.isEqualTo(120);
 
