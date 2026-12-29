@@ -21,6 +21,8 @@ features:
     externalSecrets:
       helm:
         image: "<address>/library/external-secrets:latest"
+        certControllerImage: "<address>/library/external-secrets:latest"
+        webhookImage: "<address>/library/external-secrets:latest"
     vault:
       helm:
         image: "<address>/library/vault:latest"

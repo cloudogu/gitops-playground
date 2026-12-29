@@ -9,7 +9,7 @@ REGISTRY_BASE_URL=$1
 HARBOR=$2
 REGISTRY_DOCKER_BASE_URL=docker:$(echo $REGISTRY_BASE_URL | cut -d: -f2-)
 
-ESO_IMAGE="docker://ghcr.io/external-secrets/external-secrets:v2.11.0"
+ESO_IMAGE="docker://ghcr.io/external-secrets/external-secrets:v3.0.0"
 VAULT_IMAGE="docker://hashicorp/vault:2.0.4"
 TRAEFIK_IMAGE="docker://docker.io/library/traefik:v3.7.19"
 
