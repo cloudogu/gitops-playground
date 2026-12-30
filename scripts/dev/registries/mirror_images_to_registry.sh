@@ -19,7 +19,7 @@ PROMETHEUS_OPERATOR_CONFIG_RELOADER="docker://quay.io/prometheus-operator/promet
 GRAFANA_IMAGE="docker://docker.io/grafana/grafana:13.4.1-distroless"
 K8S_SIDECAR="docker://quay.io/kiwigrid/k8s-sidecar:2.20.0"
 
-JENKINS_IMAGE_TAG="5.13.3"
+JENKINS_IMAGE_TAG="5.18.0"
 SCM_MANAGER_IMAGE_TAG="3.12.6"
 JENKINS_IMAGE="docker://ghcr.io/cloudogu/jenkins-helm:${JENKINS_IMAGE_TAG}"
 SCM_MANAGER_IMAGE="docker://docker.io/scmmanager/scm-manager:${SCM_MANAGER_IMAGE_TAG}"
