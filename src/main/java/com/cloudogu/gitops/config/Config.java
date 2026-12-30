@@ -1119,7 +1119,7 @@ public class Config {
 				helm.setChart("vault");
 				helm.setRepoURL("https://helm.releases.hashicorp.com");
 				// renovate: depName=vault registryUrl=https://helm.releases.hashicorp.com
-				helm.setVersion("0.34.1");
+				helm.setVersion("0.35.0");
 			}
 
 			@Getter
