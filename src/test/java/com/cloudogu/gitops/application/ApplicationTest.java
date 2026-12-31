@@ -268,7 +268,8 @@ class ApplicationTest {
 
 		application.setNamespaceListToConfig(buildContext());
 
-		// No exception == happy
+		assertThat(config.getApplication().getNamespaces().getTenantNamespaces()).isEmpty();
+		assertThat(config.getContent().getNamespaces()).isEmpty();
 	}
 
 	@Test
