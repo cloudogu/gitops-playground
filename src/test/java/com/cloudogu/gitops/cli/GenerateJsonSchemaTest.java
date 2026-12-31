@@ -34,4 +34,11 @@ class GenerateJsonSchemaTest {
 			.contains("`application.networkPolicies.externalConnections[].ports[].port`")
 			.contains("`content.repos[].url`");
 	}
+
+	@Test
+	void documentsConfigurationPrecedence() {
+		assertThat(GenerateJsonSchema.generateDocs())
+			.contains("## Configuration precedence")
+			.contains("1. Command-line parameters\n2. Configuration files (`--config-file`)\n3. Config maps (`--config-map`)");
+	}
 }

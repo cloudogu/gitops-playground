@@ -1,6 +1,6 @@
 # CRDs for Ingress, Monitoring and External Secrets Operator
 
-GOP prepares the CRDs for enabled tools before deploying those tools. These include the Gateway API bundle for Ingress, five Prometheus Operator CRDs for Monitoring, and the CRDs from the rendered ESO chart.
+The GitOps Playground (GOP) prepares the CRDs for enabled tools before deploying those tools. These include the Gateway API bundle for Ingress, five Prometheus Operator CRDs for Monitoring, and the CRDs from the rendered ESO chart.
 
 | Setting | Explicit bootstrap behavior | CRD permissions for the GOP identity |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ GOP skips the bootstrap for disabled tools. Subsequent runs use the same cluster
 
 ## Gateway API admission policies
 
-With Ingress enabled and `application.skipCrds: false`, GOP loads the pinned Gateway API standard bundle once during bootstrap. Air-gapped installations use the copy in the local chart. Before creating any CRD, GOP lists all cluster CRDs and checks for the group `gateway.networking.k8s.io`.
+With Ingress enabled and `application.skipCrds: false`, GOP loads the pinned Gateway API standard bundle (currently `v1.6.1`) once during bootstrap. Air-gapped installations use the copy shipped with the Traefik chart in the local Helm chart folder (`charts/traefik/crds/gateway-api-standard-install.yaml`; the folder is set via `LOCAL_HELM_CHART_FOLDER` and preset in the official image). Before creating any CRD, GOP lists all cluster CRDs and checks for the group `gateway.networking.k8s.io`.
 
 | Initial state | Bootstrap behavior |
 | --- | --- |
@@ -21,7 +21,7 @@ With Ingress enabled and `application.skipCrds: false`, GOP loads the pinned Gat
 
 If another client creates a bundle CRD during bootstrap, GOP adopts it and skips both admission resources. If another client wins the policy CREATE, GOP skips the binding. A concurrent binding is preserved. These skips allow Traefik deployment to continue in both Argo CD operating modes. With Ingress disabled or CRDs skipped, GOP skips the entire Gateway bootstrap.
 
-The GOP identity needs cluster-wide `list` on `customresourcedefinitions.apiextensions.k8s.io` in addition to the CRD permissions above. Check with `oc auth can-i list customresourcedefinitions.apiextensions.k8s.io`. Installing the optional upgrade protection on an empty Gateway API group requires `get` and `create` on the policy and binding. The bootstrap uses no update, patch or delete permissions on these resources.
+The GOP identity needs cluster-wide `list` on `customresourcedefinitions.apiextensions.k8s.io` in addition to the CRD permissions above. Check with `kubectl auth can-i list customresourcedefinitions.apiextensions.k8s.io` (on OpenShift: `oc auth can-i ...`). Installing the optional upgrade protection on an empty Gateway API group requires `get` and `create` on the policy and binding. The bootstrap uses no update, patch or delete permissions on these resources.
 
 If Kubernetes returns HTTP 403 for an admission GET or CREATE, GOP logs the denied operation and continues the rollout. A denied GET skips both admission resources and GOP still bootstraps the CRDs. A denied policy CREATE skips the binding. A denied binding CREATE leaves the newly created policy in place.
 
@@ -35,6 +35,6 @@ The bootstrap preserves existing CRDs during tool or chart upgrades. Coordinate 
 
 ## Argo CD and ESO
 
-In Argo CD operator mode, GOP sets `crds.enabled: false` for the Monitoring chart and `installCRDs: false` for the ESO chart by default. Explicit Helm values can override these defaults and take effect on the first sync. Coordinate cluster-wide changes with the platform administrators. The bootstrap permissions listed above apply only to this GOP step.
+In Argo CD operator mode (`--argocd-operator`, see [Argo CD](Applications.md#argo-cd)), GOP sets `crds.enabled: false` for the Monitoring chart and `installCRDs: false` for the ESO chart by default. Explicit Helm values can override these defaults and take effect on the first sync. Coordinate cluster-wide changes with the platform administrators. The bootstrap permissions listed above apply only to this GOP step.
 
-Even with `installCRDs: false`, the ESO certificate controller can change the Service reference or the CA bundle on selected existing CRDs that use a conversion webhook. This controller action takes place after the GOP bootstrap and is outside its scope. Sharing a central ESO installation and potential conflicts between installations are the subject of a separate investigation.
+Even with `installCRDs: false`, the ESO certificate controller can change the Service reference or the CA bundle on selected existing CRDs that use a conversion webhook. This controller action takes place after the GOP bootstrap and is outside its scope. Sharing a central ESO installation and potential conflicts between installations are not covered on this page.

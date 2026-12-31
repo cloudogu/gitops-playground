@@ -27,7 +27,7 @@ This config file is merged with precedence over the defaults set by
 * [the GOP](../argocd/cluster-resources/apps/traefik/templates/ingress-helm-values.ftl.yaml) and
 * [the charts itself](https://github.com/traefik/traefik-helm-chart/blob/master/traefik/values.yaml).
 
-# Deploy Ingresses
+## Deploy Ingresses
 
 It is possible to deploy `Ingress` objects for all components. You can either
 
@@ -50,7 +50,7 @@ Note:
 Alternatively, [hyphen-separated ingresses](#subdomains-vs-hyphen-separated-ingresses) can be created,
 like http://argocd-example.com
 
-## Subdomains vs hyphen-separated ingresses
+### Subdomains vs hyphen-separated ingresses
 
 * By default, the ingresses are built as subdomains of `--base-url`.  
 * You can change this behavior using the parameter `--url-separator-hyphen`.  
@@ -61,7 +61,7 @@ like http://argocd-example.com
 * This is useful when you have a wildcard certificate for the TLD, but use a subdomain as base URL.  
   Here, browsers accept the validity only for the first level of subdomains.
 
-## Local ingresses
+### Local ingresses
 
 The ingresses can also be used when running the playground on your local machine:
 

@@ -2,6 +2,18 @@
 
 All options can be set via a [config file](./configuration.schema.json). Most options are also available as CLI parameters.
 
+## Configuration precedence
+
+You can configure GOP using CLI parameters, a config file (`--config-file`) and/or a config map (`--config-map`). Config file and config map use the same format.
+
+If an option is set in several places, the following order applies (highest to lowest):
+
+1. Command-line parameters
+2. Configuration files (`--config-file`)
+3. Config maps (`--config-map`)
+
+That is, if you pass a parameter via CLI, it overwrites the corresponding value in the config file or config map.
+
 ## Table of Contents
 
 - [Registry](#registry)

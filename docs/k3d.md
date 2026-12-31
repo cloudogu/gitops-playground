@@ -45,7 +45,7 @@ docker run --rm -it -u $(id -u ):$(getent group docker | cut -d: -f3)  \
     -c "bash <(curl -s https://raw.githubusercontent.com/cloudogu/gitops-playground/main/scripts/init-cluster.sh) && chown -R \$(ls -ld /root/.config/k3d/ | awk '{print \$3 \":\" \$4}') /root/.config/k3d/"
 ```
 This example only writes cluster's kubeconfig to `~/.config/k3d`, but not to your default `~/.kube/config`.
-So to access the cluster, your would have to use `export KUBECONFIG=$HOME/.config/k3d/kubeconfig-gitops-playground.yaml` 
+So to access the cluster, you would have to use `export KUBECONFIG=$HOME/.config/k3d/kubeconfig-gitops-playground.yaml` 
 or also add a `-v` and `chown` for `.kube/config`.
 
 ## Parameters
@@ -65,10 +65,10 @@ Even with `--bind-localhost`, there still is one port that has to be bound to lo
 For registries other than localhost or local ip addresses, docker will use HTTPS, leading to errors on `docker push` in the example application's Jenkins Jobs.
 Note that if you use this option and the registry's default port 30000 is already bound on localhost 
 (e.g. when starting more than one instance of the playground) you can overwrite it with `--bind-registry-port`.
-You can also bin the registry port will be bound to an arbitrary free port on localhost using `--bind-registry-port=0`, **which we don't recommend**.
+You can also bind the registry port to an arbitrary free port on localhost using `--bind-registry-port=0`, **which we don't recommend**.
 Note that this port changes on every restart of the k3d container, rendering the registry inside the playground's jenkins inaccessible. 
 
-This port has to be passed on when creating the playground via the `--internal-registry-port` parameter. For example: 
+This port has to be passed on when applying GOP via the `--internal-registry-port` parameter.
 
 ### --bind-ingress-port
 
@@ -78,7 +78,7 @@ Can be disabled by setting `--bind-ingress-port=-`
 This feature can be used for local ingresses which are the only way to run the playground on Windows and Mac, 
 reduce the risk of port conflicts and might be more convenient than using port numbers.
 
-See [README](../README.md) "Running on Windows or Mac" and "Local ingresses". 
+See [Running on Windows or Mac](Running-on-Windows-Mac.md) and [Local ingresses](Deploy-Ingress-Controller.md#local-ingresses).
 
 When there is a problem with the ingress controller, there are two options of reaching Argo CD, etc.
 
@@ -101,7 +101,7 @@ scripts/init-cluster.sh --bind-ports=9090:9090,9091:9091,9092:9092
 ```
 
 After applying GOP, you can reach Argo CD on `localhost:9092`.  
-See [README](../README.md), `Example Applications` for the port numbers.
+See [Example Applications](Applications.md#example-applications) for the port numbers.
 
 
 
@@ -113,8 +113,8 @@ The script basically starts a k3d cluster with a command such as this:
 k3d cluster create gitops-playground \
   # Mount port for ingress
   -p 80:80@server:0:direct \
-  # Pin image for reproducibility
-  --image=rancher/k3s:v1.34.2-k3s1 \
+  # Pin image for reproducibility (see K8S_VERSION in scripts/init-cluster.sh)
+  --image=rancher/k3s:v${K8S_VERSION}-k3s1 \
   # Disable built-in ingress controller, because we want to use the same one locally and in prod
   --k3s-arg=--disable=traefik@server:0 \
   # Allow node ports < 30000
@@ -129,7 +129,7 @@ k3d kubeconfig write gitops-playground
 ```
 
 * Allows for binding to ports < 30000
-* Mounts the docker socket for Jenkins agents (see bellow)
+* Mounts the docker socket for Jenkins agents (see below)
 * Mounts local /etc/group in order to find the docker group ID to allow access to the socket
 * Mounts /tmp for caching Jenkins builds (speeds up builds)
 * Pins the k8s version (reproducible behavior)
@@ -140,3 +140,7 @@ In a real-life scenario, it would make sense to run Jenkins agents outside the c
 but in order to simplify the setup for this playground we use this slightly dirty workaround:
 Jenkins builds in agent pods that are able to spawn plain docker containers docker host that runs the containers.
 That's why we mount `/var/run/docker.sock` into the k3d container (see [init-cluster.sh](../scripts/init-cluster.sh))
+
+## Remove the cluster
+
+To delete the k3d cluster, see [Uninstall](Uninstall.md).

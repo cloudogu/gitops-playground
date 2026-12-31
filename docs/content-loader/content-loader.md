@@ -16,8 +16,8 @@ This document will use the short for "repo" from here on, for brevity.
 In case for two registries or airgapped mode, you have to specify the registry sources via own config.yaml settings
 unter the content.variables.images section. 
 
-# Table of contents
-<!-- Update with `doctoc --notitle docs/content-loader/content-loader.md --maxlevel 2`. See https://github.com/thlorenz/doctoc -->
+## Table of contents
+<!-- Update with `doctoc --notitle docs/content-loader/content-loader.md --maxlevel 3`. See https://github.com/thlorenz/doctoc -->
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
@@ -38,7 +38,7 @@ unter the content.variables.images section.
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 
-# Purpose of content loader
+## Purpose of content loader
 
 You like the idea of automatically rolling out IDPs using GOP but
 
@@ -50,7 +50,7 @@ Then content loader is for you!
 It allows you to define content using a folder structure inside a Git repo (so-called content repo) that is picked up
 during GOP apply optionally run through a templating engine and then pushed to the target Git.
 
-# Meaning of the term "content"
+## Meaning of the term "content"
 
 - Currently, GOP (version > 0.11.0) consists of example applications, which are maintained [here](https://github.com/cloudogu/gitops-examples), 
   in addition to the actual IDP (ArgoCD, Prometheus, etc.).  
@@ -68,7 +68,7 @@ during GOP apply optionally run through a templating engine and then pushed to t
   Finally, these end-user applications can be reached via HTTP(S) via their ingress (turnkey-solution).
 - The content loader feature provides the possibility to deliver your own custom content, i.e. real-world applications instead of examples.
 
-# Content loader concepts
+## Content loader concepts
 
 The content deployed by GOP can be completely defined via configuration.
 
@@ -107,7 +107,7 @@ content:
 See [here for a full example](../../src/main/resources/application-content-examples.yaml). 
 The [TL;DR](#tldr) sections shows how to see this example in action.
 
-## Content repos
+### Content repos
 - The content is defined in Git repos, known as content repos (`content.repos`)
 - There are different `type`s of content repos: `MIRROR`, `COPY`, and `FOLDER_BASED` (see [here](#different-types-of-content-repos) for details).
 - For these types of content repos, the `overrideMode` determines how to handle previously existing files in the repo: `INIT`, `UPGRADE`, `RESET` ([see overrideMode](#the-overridemode)).
@@ -124,7 +124,7 @@ The [TL;DR](#tldr) sections shows how to see this example in action.
   - ArgoCD `AppProjects` and `Applications` can be defined in the content.  
   - This also allows you to hook into the configuration of Argo CD and, for example, define tenants.
 
-## Additional options
+### Additional options
 
 - **Kubernetes namespaces** needed for the content (e.g. `example-tenant-staging`) can be specified via the `content.namespaces` field.
     - GOP deploys the namespaces listed therein via GitOps (repo `argocd/cluster-resources`, application `misc`)
@@ -139,11 +139,11 @@ The [TL;DR](#tldr) sections shows how to see this example in action.
   When enable for a content repo (via `content.repos.createJenkinsJob` set to `true`) a job is created
     - for each SCM Manager namespace found in the content
     - that contains a `Jenkinsfile`.
-- The **example content** (see [README/Example Applications](../../README.md#example-applications)) can be activated via the `content.examples` field.  
+- The **example content** (see [Example Applications](../Applications.md#example-applications)) can be activated via the `content.examples` field.  
   This content is defined in the [repo](https://github.com/cloudogu/gitops-playground/) and shipped with the image (does not require internet access at runtime) 
 
 
-## Different types of content repos
+### Different types of content repos
 
 There are different types of content repos: `MIRROR`, `COPY`, and `FOLDER_BASED`.
 - `MIRROR` (default): The entire content repo is mirrored to the target repo if it does not yet exist ([see overrideMode](#the-overridemode)).
@@ -164,7 +164,7 @@ There are different types of content repos: `MIRROR`, `COPY`, and `FOLDER_BASED`
   - there is a `Jenkinsfile` in one of the content repos or the specified `refs`.
 
 
-### `MIRROR`
+#### `MIRROR`
 
 A content repo is mirrored completely (or only a `ref`) to the target repo (including Git history).  
 
@@ -187,7 +187,7 @@ This might be implemented at a later point.
   - If `targetRef` is empty, the source `ref` is used by default.
 
 
-### `COPY`
+#### `COPY`
 
 Only the files (no Git history) are copied and committed to the target repo.
 
@@ -202,7 +202,7 @@ Only the files (no Git history) are copied and committed to the target repo.
 - `templating`- If `true`, all `.ftl` files are rendered using [Freemarker](https://freemarker.apache.org/) before being pushed to `target` ([see templating](#templating)).
 
 
-### `FOLDER_BASED`
+#### `FOLDER_BASED`
 - Using the folder structure in the content repo, multiple repos can be created in the target and initialized or extended using `COPY`.
 - That is, The top two directory levels of the repo determine the target repos in GOP.
 - Example: The contents of the `example-tenant/gitops` folder are pushed to the `gitops` repo in the `example-tenant` namespace.
@@ -217,7 +217,7 @@ This allows, for example, adding additional Argo CD applications and even your o
 - `path` — source folder in the content repo used for copying
 - `templating` — If `true`, all `.ftl` files are rendered using [Freemarker](https://freemarker.apache.org/) before being pushed to `target` ([see templating](#templating)).
 
-## The overrideMode
+### The overrideMode
 
 For all types of content repos, the `overrideMode` determines how to handle previously existing files in the repo: `INIT`, `UPGRADE`, `RESET`.
 - `INIT` (default): Only push if the repo does not exist
@@ -231,7 +231,7 @@ With `MIRROR`, `RESET` does not reset the entire repo. Specific effect: Branches
 **Important**  
 If existing repos of GOP are to be extended, e.g., `cluster-resources`, the `overrideMode` must be set to `UPGRADE`.
 
-## Repo Credentials
+### Repo Credentials
 For private Repositories you can specify credentials via the `username` and `password` fields under credendials. See CLI Params for more details.
 You can also use a Kubernetes secret for the credentials.
 
@@ -268,7 +268,7 @@ content:
         passwordKey: 'password' <- optional 
 ```
 
-## Templating
+### Templating
 When `templating` is enabled, all files ending in `.ftl` are rendered using [Freemarker](https://freemarker.apache.org/) during GOP installation and the result is created under the same name without the `.ftl` extension.  
 Example`values.yam;.ftl` is written to `values.yaml`. 
 
@@ -294,7 +294,7 @@ image:
 ```
 By default, Freemarker grants access to all static resources within the project. To add an extra layer of security, set the content.useWhitelist property to true in the GOP configuration, or use the --content-whitelist CLI flag to enable the static resources whitelist.
 To specify which static resources should be accessible, add them to the allowedStaticsWhitelist in the configuration. A default set of static resources is already provided as an example.
-# TL;DR
+## TL;DR
 
 How to get started with content loader?
 
@@ -312,14 +312,14 @@ bash <(curl -s \
 ```
 
 Once GOP is started, you can try the following example use cases.
-Most applications mentioned in [README/Example Applications](../../README.md#example-applications) are deployed now.
+Most applications mentioned in [Example Applications](../Applications.md#example-applications) are deployed now.
 
-# Example use cases
+## Example use cases
 
 This chapter describes real-world use cases that can be done via content loader.
 
 
-## Mirror the entire repo on every call
+### Mirror the entire repo on every call
 ```yaml
     - url: 'https://github.com/cloudogu/spring-boot-helm-chart'
       target: '3rd-party/spring-boot-helm'
@@ -327,7 +327,7 @@ This chapter describes real-world use cases that can be done via content loader.
 ```
 
 
-## Create additional tenant in Argo CD
+### Create additional tenant in Argo CD
 ```yaml
     - url: 'https://github.com/cloudogu/gitops-playground.git'
       path: 'docs/content-loader'
@@ -339,7 +339,7 @@ This chapter describes real-world use cases that can be done via content loader.
       overrideMode: UPGRADE
 ```
 
-## Mirror/copy repo and add specific files
+### Mirror/copy repo and add specific files
 
 This example first `MIRROR`s a repo, then adds a `Dockerfile` and `Jenkinsfile` and creates a Jenkins job.
 
